@@ -196,7 +196,7 @@ def normalise(item: Any, scraped_at: str) -> Optional[dict[str, Any]]:
         "url": url,
         "source": SOURCE,
         "scraped_at": scraped_at,
-        "contacts": extract_organizer_contacts(item),
+        "organizer_contacts": extract_organizer_contacts(item),
     }
 
 
