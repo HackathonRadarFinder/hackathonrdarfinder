@@ -1,7 +1,8 @@
+import json
 from datetime import datetime, time, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, or_
+from sqlalchemy import Text, cast, func, select, or_
 from sqlalchemy.orm import Session
 
 from app.models.core import EventVersion, Prediction, SavedItem
@@ -21,6 +22,62 @@ def _find_event(db: Session, event_id: int) -> Hackathon:
     return event
 
 
+CONTACT_FIELDS = ("name", "designation", "email", "phone")
+
+
+def _iso(value):
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
+def _field_provenance(entry, contact):
+    """Source URL and verification time of one contact field, if recorded."""
+    source_url = verified_at = None
+    if isinstance(entry, dict):
+        source_url = entry.get("source_url") or entry.get("url")
+        verified_at = entry.get("verified_at")
+    elif isinstance(entry, str):
+        source_url = entry
+    verified_at = verified_at or contact.verified_at
+    if source_url is None and verified_at is None:
+        return None
+    return {"source_url": source_url, "verified_at": _iso(verified_at)}
+
+
+def _contact_payload(contact):
+    """Organizer contact fields with provenance; missing values stay "unknown", never guessed."""
+    provenance = contact.field_provenance if isinstance(contact.field_provenance, dict) else {}
+    payload = {}
+    for field in CONTACT_FIELDS:
+        value = getattr(contact, field, None)
+        known = isinstance(value, str) and value.strip() != ""
+        payload[field] = {
+            "value": value.strip() if known else "unknown",
+            "provenance": _field_provenance(provenance.get(field), contact) if known else None,
+        }
+    return payload
+
+
+def with_contacts(db, records):
+    """Attach the public organizer contact (HAC-02) to each event in one batch query."""
+    for record in records:
+        record.organizer_contact = None
+    try:
+        from app.models.contact import Contact  # added by INT-01; absent until it is merged
+    except ImportError:
+        return records
+    by_id = {record.id: record for record in records}
+    rows = db.scalars(
+        select(Contact)
+        .where(Contact.hackathon_id.in_(list(by_id)), Contact.visibility == "public")
+        .order_by(Contact.verified_at.desc().nulls_last(), Contact.created_at.desc())
+    ).all()
+    for contact in rows:
+        record = by_id[contact.hackathon_id]
+        if record.organizer_contact is None:
+            record.organizer_contact = _contact_payload(contact)
+    return records
+
+
 def with_attribution(db, records):
     """Read API provenance from existing version history in one batch query."""
     if not records:
@@ -37,7 +94,7 @@ def with_attribution(db, records):
             # Raw API payload and internal review attestations remain in version history.
             record.acquisition = {key: value for key, value in evidence.items()
                                   if key not in {'raw_record', 'verified_fields'}}
-    return records
+    return with_contacts(db, records)
 
 
 def _event_values(db: Session, event: EventCreate) -> dict:
@@ -79,6 +136,24 @@ def get_event_page(db: Session, query: EventListParams):
         filters.append(Hackathon.mode.icontains(query.mode, autoescape=True))
     if query.organization_id is not None:
         filters.append(Hackathon.organization_id == query.organization_id)
+
+    # --- BAC-02 / HAC-01: v4.1 filters (columns are added by INT-01) ---
+    if query.category is not None:
+        filters.append(Hackathon.category == query.category)
+    if query.lifecycle_state is not None:
+        filters.append(Hackathon.lifecycle_state == query.lifecycle_state)
+    for tag in query.tags or []:
+        # `tags` is a JSON list. Match the quoted tag inside its JSON text; this works
+        # on PostgreSQL and SQLite, matches whole tags only and ignores case.
+        filters.append(cast(Hackathon.tags, Text).icontains(
+            json.dumps(tag, ensure_ascii=False), autoescape=True))
+    if query.country is not None:
+        filters.append(func.lower(Hackathon.country) == query.country.lower())
+    if query.region is not None:
+        filters.append(func.lower(Hackathon.state) == query.region.lower())
+    if query.city is not None:
+        filters.append(func.lower(Hackathon.city) == query.city.lower())
+
     # Event datetime columns use UTC-naive storage. Compare complete calendar
     # day boundaries without truncating the column, so its index remains usable.
     # time.max also handles date.max without overflowing to the following day.
