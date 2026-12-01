@@ -10,9 +10,11 @@ import {
   GraduationCap,
   History,
   Moon,
+  Search,
   ShieldCheck,
   Sparkles,
   Sun,
+  X,
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { api, safeEventUrl } from './services/apiClient';
@@ -60,7 +62,11 @@ function date(value, dayOnly = false) {
 
 export function EventCard({ event, saved, toggle, organization }) {
   return <article className="platform-card">
-    <div className="platform-card-top"><span className="platform-org"><CompanyLogo name={organization || ''} size={24} />{organization || 'Organization not provided'}</span>
+    <div className="platform-card-top">
+      <div className="platform-card-meta">
+        <span className="platform-org"><CompanyLogo name={organization || ''} size={24} />{organization || 'Organization not provided'}</span>
+        {event.mode && <span className="radar-mode-badge">{event.mode}</span>}
+      </div>
       <button aria-label={`${saved ? 'Remove' : 'Add'} saved event for ${event.title}`} aria-pressed={saved} onClick={() => toggle(event.id)}><Bookmark size={18} fill={saved ? 'currentColor' : 'none'} /></button></div>
     <h2><Link to={`/event/${event.id}`}>{event.title}</Link></h2>
     <p>{event.description || 'No description provided.'}</p>
@@ -71,6 +77,21 @@ export function EventCard({ event, saved, toggle, organization }) {
     <ProviderCredit acquisition={event.acquisition} />
     <Link className="platform-action" to={`/event/${event.id}`}>View details →</Link>
   </article>;
+}
+
+function SkeletonGrid({ count = 4 }) {
+  return (
+    <div className="radar-skeleton-grid" aria-hidden="true">
+      {Array.from({ length: count }, (_, idx) => (
+        <div className="radar-skeleton-card" key={idx}>
+          <div className="radar-skeleton-line radar-skeleton-line--sm" />
+          <div className="radar-skeleton-line radar-skeleton-line--lg" />
+          <div className="radar-skeleton-line radar-skeleton-line--md" />
+          <div className="radar-skeleton-box" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function RadarHeroArtwork() {
@@ -139,6 +160,23 @@ function Explore({ saved, toggle, user }) {
     setFilters(next);
     setPage(1);
   }
+
+  function resetAllFilters() {
+    const cleared = { q: '', location: '', mode: '', organizationId: '', state: '', institutionId: '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', sort: 'id', pageSize: 12 };
+    setCollegeSearch('');
+    setDraft(cleared);
+    setFilters(cleared);
+    setPage(1);
+  }
+
+  const activeFilterChips = [
+    filters.q && { key: 'q', label: `Keyword: ${filters.q}`, clear: () => applyQuickFilter({ q: '' }) },
+    filters.location && { key: 'location', label: `Location: ${filters.location}`, clear: () => applyQuickFilter({ location: '' }) },
+    filters.state && { key: 'state', label: `State: ${filters.state}`, clear: () => applyQuickFilter({ state: '', institutionId: '' }) },
+    filters.mode && { key: 'mode', label: `Mode: ${filters.mode}`, clear: () => applyQuickFilter({ mode: '' }) },
+    filters.period && { key: 'period', label: `Period: ${filters.period}`, clear: () => applyQuickFilter({ period: '' }) },
+    filters.organizationId && { key: 'organizationId', label: `Org: ${names.get(Number(filters.organizationId)) || filters.organizationId}`, clear: () => applyQuickFilter({ organizationId: '' }) },
+  ].filter(Boolean);
 
   return <>
     <section className="platform-hero">
@@ -215,40 +253,94 @@ function Explore({ saved, toggle, user }) {
           <p className="radar-band-lead">Filter verified announcements by location, college, mode, or UTC calendar window.</p>
         </div>
 
-        <div className="radar-quick-chips" role="group" aria-label="Quick event filters">
-          <button
-            type="button"
-            className="radar-chip"
-            aria-pressed={!filters.period && !filters.mode}
-            onClick={() => applyQuickFilter({ period: '', mode: '' })}
+        <div className="radar-toolbar">
+          <form
+            className="radar-quick-search"
+            onSubmit={event => {
+              event.preventDefault();
+              setPage(1);
+              setFilters({ ...draft });
+            }}
           >
-            All events
-          </button>
-          <button
-            type="button"
-            className="radar-chip"
-            aria-pressed={filters.period === 'upcoming'}
-            onClick={() => applyQuickFilter({ period: filters.period === 'upcoming' ? '' : 'upcoming' })}
-          >
-            Upcoming
-          </button>
-          <button
-            type="button"
-            className="radar-chip"
-            aria-pressed={filters.mode.toLowerCase() === 'online'}
-            onClick={() => applyQuickFilter({ mode: filters.mode.toLowerCase() === 'online' ? '' : 'online' })}
-          >
-            Online
-          </button>
-          <button
-            type="button"
-            className="radar-chip"
-            aria-pressed={filters.mode.toLowerCase() === 'hybrid'}
-            onClick={() => applyQuickFilter({ mode: filters.mode.toLowerCase() === 'hybrid' ? '' : 'hybrid' })}
-          >
-            Hybrid
-          </button>
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Quick keyword search"
+              placeholder="Search hackathons by title, theme, or stack…"
+              maxLength={255}
+              value={draft.q}
+              onChange={event => setDraft({ ...draft, q: event.target.value })}
+            />
+            {draft.q && (
+              <button
+                type="button"
+                className="radar-clear-btn"
+                aria-label="Clear keyword search"
+                onClick={() => applyQuickFilter({ q: '' })}
+              >
+                <X size={14} />
+              </button>
+            )}
+            <button type="submit" className="platform-primary">Search</button>
+          </form>
+
+          <div className="radar-quick-chips" role="group" aria-label="Quick event filters">
+            <button
+              type="button"
+              className="radar-chip"
+              aria-pressed={!filters.period && !filters.mode && filters.sort === 'id'}
+              onClick={() => applyQuickFilter({ period: '', mode: '', sort: 'id' })}
+            >
+              All events
+            </button>
+            <button
+              type="button"
+              className="radar-chip"
+              aria-pressed={filters.period === 'upcoming'}
+              onClick={() => applyQuickFilter({ period: filters.period === 'upcoming' ? '' : 'upcoming' })}
+            >
+              Upcoming
+            </button>
+            <button
+              type="button"
+              className="radar-chip"
+              aria-pressed={filters.mode.toLowerCase() === 'online'}
+              onClick={() => applyQuickFilter({ mode: filters.mode.toLowerCase() === 'online' ? '' : 'online' })}
+            >
+              Online
+            </button>
+            <button
+              type="button"
+              className="radar-chip"
+              aria-pressed={filters.mode.toLowerCase() === 'hybrid'}
+              onClick={() => applyQuickFilter({ mode: filters.mode.toLowerCase() === 'hybrid' ? '' : 'hybrid' })}
+            >
+              Hybrid
+            </button>
+            <button
+              type="button"
+              className="radar-chip"
+              aria-pressed={filters.sort === 'deadline'}
+              onClick={() => applyQuickFilter({ sort: filters.sort === 'deadline' ? 'id' : 'deadline' })}
+            >
+              Deadline soon
+            </button>
+          </div>
         </div>
+
+        {activeFilterChips.length > 0 && (
+          <div className="radar-active-filters" aria-label="Active filters">
+            {activeFilterChips.map(chip => (
+              <button key={chip.key} type="button" className="radar-active-chip" onClick={chip.clear}>
+                <span>{chip.label}</span>
+                <X size={12} aria-hidden="true" />
+              </button>
+            ))}
+            <button type="button" className="radar-clear-all" onClick={resetAllFilters}>
+              Clear all
+            </button>
+          </div>
+        )}
 
         <div className="platform-explore">
           <aside className="platform-filter"><h2>Filter catalog</h2>
@@ -270,10 +362,11 @@ function Explore({ saved, toggle, user }) {
               <label>Sort events<select value={draft.sort} onChange={event => setDraft({ ...draft, sort: event.target.value })}><option value="id">Catalog order</option><option value="title">Title</option><option value="start_date">Start date</option><option value="deadline">Registration deadline</option></select></label>
               {organizations.error && <p role="alert">Organization filters could not load. <button type="button" onClick={organizations.retry}>Retry</button></p>}
               <label>Events per page<select value={draft.pageSize} onChange={event => setDraft({ ...draft, pageSize: Number(event.target.value) })}><option>12</option><option>24</option><option>48</option></select></label>
-              <button className="platform-primary" type="submit">Apply filters</button><button type="button" onClick={() => { const cleared = { q: '', location: '', mode: '', organizationId: '', state: '', institutionId: '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', sort: 'id', pageSize: 12 }; setCollegeSearch(''); setDraft(cleared); setFilters(cleared); setPage(1); }}>Reset</button>
+              <button className="platform-primary" type="submit">Apply filters</button><button type="button" onClick={resetAllFilters}>Reset</button>
             </form><p className="platform-muted">The catalog includes historical events. Use start dates to narrow upcoming results. Dates filter by UTC calendar day; events without start dates are excluded when filtering. Choose a sort order above; dates without published values appear last.</p>
           </aside>
           <section aria-label="Event results" aria-busy={resource.loading}><Feedback resource={resource} />
+            {resource.loading && <SkeletonGrid count={4} />}
             {result && <>
               <div className="radar-results-bar">
                 <p role="status" className="radar-results-count">{result.total} events · page {result.page}</p>

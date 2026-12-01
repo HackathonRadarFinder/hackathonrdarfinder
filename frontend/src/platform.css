@@ -697,12 +697,95 @@
     to { transform: rotate(360deg); }
   }
 
-  /* ─── 7. Quick Chips & Explore Workspace ──────────────────────────────────── */
+  /* ─── 7. Quick Search, Chips & Explore Workspace ──────────────────────────── */
+  .radar-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .radar-quick-search {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1 1 320px;
+    max-width: 520px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    padding: 0.25rem 0.25rem 0.25rem 1rem;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .radar-quick-search:focus-within {
+    border-color: var(--border-focus);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+
+  .radar-quick-search > svg {
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .radar-quick-search input {
+    border: 0;
+    background: transparent;
+    min-block-size: 38px;
+    padding: 0.25rem 0.4rem;
+    flex: 1;
+    min-width: 0;
+    box-shadow: none !important;
+  }
+
+  .radar-quick-search input:focus {
+    outline: none;
+  }
+
+  .platform button.radar-clear-btn {
+    min-block-size: 30px;
+    min-inline-size: 30px;
+    padding: 0;
+    border: 0;
+    background: var(--surface-secondary);
+    color: var(--text-muted);
+    border-radius: 50%;
+  }
+
   .radar-quick-chips {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
+  }
+
+  .radar-active-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
     margin-bottom: 1.5rem;
+  }
+
+  .platform button.radar-active-chip {
+    min-block-size: 32px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: var(--accent-subtle);
+    border: 1px solid rgba(0, 102, 204, 0.25);
+    color: var(--accent-text);
+  }
+
+  .platform button.radar-clear-all {
+    min-block-size: 32px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-muted);
   }
 
   .platform button.radar-chip {
@@ -817,6 +900,65 @@
     align-items: center;
     margin-bottom: 0.875rem;
   }
+
+  .platform-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .radar-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+    white-space: nowrap;
+  }
+
+  .radar-skeleton-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+    margin: 1.25rem 0;
+  }
+
+  .radar-skeleton-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: 1.625rem;
+    display: grid;
+    gap: 0.875rem;
+  }
+
+  .radar-skeleton-line,
+  .radar-skeleton-box {
+    border-radius: 10px;
+    background: linear-gradient(90deg, var(--surface-secondary) 25%, var(--surface-tertiary) 50%, var(--surface-secondary) 75%);
+    background-size: 200% 100%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes radar-shimmer {
+      from { background-position: 200% 0; }
+      to { background-position: -200% 0; }
+    }
+    .radar-skeleton-line,
+    .radar-skeleton-box {
+      animation: radar-shimmer 1.6s linear infinite;
+    }
+  }
+
+  .radar-skeleton-line--sm { height: 20px; width: 42%; }
+  .radar-skeleton-line--lg { height: 26px; width: 82%; }
+  .radar-skeleton-line--md { height: 16px; width: 94%; }
+  .radar-skeleton-box { height: 96px; width: 100%; border-radius: 14px; }
 
   .platform-org {
     display: inline-flex;
@@ -1530,8 +1672,14 @@
     .radar-trust-grid,
     .platform-explore,
     .platform-grid,
+    .radar-skeleton-grid,
     .radar-footer-inner {
       grid-template-columns: 1fr;
+    }
+
+    .radar-quick-search {
+      flex-basis: 100%;
+      max-width: none;
     }
 
     .platform-filter {
