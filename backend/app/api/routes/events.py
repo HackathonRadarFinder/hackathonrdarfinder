@@ -25,6 +25,14 @@ def get_events(
     start_from and start_to are inclusive UTC calendar dates (YYYY-MM-DD).
     Events with an unknown start date are excluded only when a date filter is supplied.
     A page beyond the matching results returns an empty data list.
+
+    v4.1 filters (BAC-02): category (college, corporate, community, government,
+    startup, other), tags (repeat the parameter; an event must have every tag),
+    lifecycle_state (upcoming, active, completed, cancelled), country, region
+    (state) and city (case-insensitive exact match).
+    Each event includes organizer_contact with name, designation, email and phone.
+    Every field has a value plus its provenance (source_url, verified_at); missing
+    values are returned as "unknown" and are never guessed.
     """
     if any(value is not None for value in query.model_dump().values()):
         return {"message": "Events fetched successfully", **event_service.get_event_page(db, query)}
