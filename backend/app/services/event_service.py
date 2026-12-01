@@ -1,7 +1,10 @@
 from datetime import date, datetime, time, timezone
+from difflib import SequenceMatcher
 import importlib.util
 import json
 from pathlib import Path
+import re
+from urllib.parse import parse_qsl, urlencode, urlparse
 
 from fastapi import HTTPException
 from sqlalchemy import Text, cast, func, select, or_
@@ -19,14 +22,264 @@ from app.services.database import database_operation
 from app.services.duplicate_review import merged_alias_id
 
 
+class _FallbackDedup:
+    """Self-contained fallback when modules/2.4-dedup/dedup.py is absent from a slim container."""
+
+    UNCERTAIN_DATE_DAYS = 7
+    MAX_DATE_DIFF_DAYS = 2
+    ORG_MIN_SIM = 60
+    DUP_THRESHOLD = 80
+    UNCERTAIN_THRESHOLD = 65
+    TITLE_ALIASES = {
+        "sih": "smart india hackathon",
+        "htf": "hack the future",
+        "oss": "open source summit",
+        "wit": "women in tech",
+        "expo": "exhibition",
+    }
+    LOCATION_ALIASES = {
+        "delhi": "new delhi",
+        "new delhi": "new delhi",
+        "dilli": "new delhi",
+        "iit delhi": "new delhi",
+        "iit d": "new delhi",
+        "iitd": "new delhi",
+        "bangalore": "bengaluru",
+        "bengaluru": "bengaluru",
+        "bangaluru": "bengaluru",
+        "hyd": "hyderabad",
+        "hyderabad": "hyderabad",
+        "online": "online",
+        "virtual": "online",
+    }
+    TITLE_GENERIC_WORDS = {
+        "event", "hackathon", "hackathons", "workshop", "workshops", "contest",
+        "competition", "challenge", "summit", "conference", "meetup", "meet",
+        "bootcamp", "series", "online", "national", "international", "annual",
+        "the", "and", "for", "of", "in",
+    }
+    LOCATION_STOPWORDS = {
+        "india", "nit", "iit", "iiit", "iim", "university", "college", "campus",
+        "institute", "of", "technology", "the", "and",
+    }
+    ORG_STOPWORDS = {
+        "organizer", "organiser", "host", "college", "university", "institute",
+        "institution", "club", "organization", "organisation", "org", "team",
+        "society", "association", "department", "dept", "chapter", "foundation",
+        "group", "the", "of", "and",
+    }
+    DATE_FORMATS = ["%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d %b %Y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y"]
+
+    @classmethod
+    def to_iso(cls, value):
+        if isinstance(value, datetime):
+            return value.date().isoformat()
+        if isinstance(value, date):
+            return value.isoformat()
+        text = (str(value) if value is not None else "").strip()
+        if not text:
+            return ""
+        try:
+            return datetime.fromisoformat(text.replace("Z", "+00:00")).date().isoformat()
+        except ValueError:
+            pass
+        for fmt in cls.DATE_FORMATS:
+            try:
+                return datetime.strptime(text, fmt).date().isoformat()
+            except ValueError:
+                pass
+        return ""
+
+    @classmethod
+    def parse_date(cls, value):
+        if isinstance(value, datetime):
+            return value.date()
+        if isinstance(value, date):
+            return value
+        iso = cls.to_iso(value)
+        if not iso:
+            return None
+        try:
+            return datetime.strptime(iso, "%Y-%m-%d").date()
+        except ValueError:
+            return None
+
+    @staticmethod
+    def normalize_link(url):
+        if not url:
+            return ""
+        raw = str(url).strip()
+        if not raw:
+            return ""
+        p = urlparse(raw if "://" in raw else "https://" + raw)
+        host = (p.hostname or "").lower()
+        if host.startswith("www."):
+            host = host[4:]
+        try:
+            port = p.port
+        except ValueError:
+            port = None
+        if port and not ((p.scheme.lower() == "https" and port == 443) or (p.scheme.lower() == "http" and port == 80)):
+            host = f"{host}:{port}"
+        query = sorted(
+            (k, v)
+            for k, v in parse_qsl(p.query, keep_blank_values=True)
+            if not k.lower().startswith("utm_") and k.lower() not in {"fbclid", "gclid", "ref", "source"}
+        )
+        path = re.sub(r"/+", "/", p.path or "").rstrip("/")
+        q = ("?" + urlencode(query)) if query else ""
+        return f"{host}{path}{q}"
+
+    @staticmethod
+    def trailing_id(norm_link):
+        m = re.search(r"(\d{6,})$", (norm_link or "").split("?")[0])
+        return m.group(1) if m else ""
+
+    @staticmethod
+    def edition_markers(title):
+        raw = (title or "").lower()
+        years = set(re.findall(r"\b((?:19|20)\d{2})\b", raw))
+        versions = set(re.findall(r"\b(\d+\.\d+)\b", raw))
+        for m in re.findall(r"\bv(?:ersion)?\s*(\d+(?:\.\d+)?)\b", raw):
+            versions.add(m if "." in m else f"{m}.0")
+        for m in re.findall(r"\b(\d+)(?:st|nd|rd|th)\b", raw):
+            versions.add(f"{m}.0")
+        for m in re.findall(r"\b(?:edition|ed|season|phase|round|vol|volume|part|chapter)\s*(\d+)\b", raw):
+            versions.add(f"{m}.0")
+        seasons = {
+            {"autumn": "fall"}.get(s, s)
+            for s in re.findall(r"\b(spring|summer|fall|autumn|winter|monsoon)\b", raw)
+        }
+        markers = {}
+        if years:
+            markers["years"] = years
+        if versions:
+            markers["versions"] = versions
+        if seasons:
+            markers["seasons"] = seasons
+        return markers
+
+    @classmethod
+    def has_edition_conflict(cls, a, b):
+        ma = cls.edition_markers(a.get("title", ""))
+        mb = cls.edition_markers(b.get("title", ""))
+        for key in ("years", "versions", "seasons"):
+            va, vb = ma.get(key), mb.get(key)
+            if va and vb and va != vb:
+                return True
+        da = cls.parse_date(a.get("start_date", ""))
+        db = cls.parse_date(b.get("start_date", ""))
+        if da and db and abs((da - db).days) > cls.UNCERTAIN_DATE_DAYS:
+            return True
+        for dt, years in ((da if not db else None, mb.get("years")), (db if not da else None, ma.get("years"))):
+            if dt and years and str(dt.year) not in years:
+                if not ((dt.month == 12 and str(dt.year + 1) in years) or (dt.month == 1 and str(dt.year - 1) in years)):
+                    return True
+        return False
+
+    @staticmethod
+    def _token_sort_ratio(a, b):
+        ta = " ".join(sorted((a or "").split()))
+        tb = " ".join(sorted((b or "").split()))
+        if not ta and not tb:
+            return 100.0
+        return SequenceMatcher(None, ta, tb).ratio() * 100.0
+
+    @classmethod
+    def title_similarity(cls, a, b):
+        def norm(t):
+            s = re.sub(r"[^a-z0-9 ]", " ", (t or "").lower())
+            s = re.sub(r"\b(19|20)\d{2}\b", " ", s)
+            s = re.sub(r"\bmachine learning\b", "ml", s)
+            words = list(dict.fromkeys(" ".join(cls.TITLE_ALIASES.get(w, w) for w in s.split()).split()))
+            return " ".join(words)
+
+        na, nb = norm(a), norm(b)
+        if not na or not nb:
+            return 0
+        if na == nb:
+            return 100
+        ia = {w for w in na.split() if w not in cls.TITLE_GENERIC_WORDS}
+        ib = {w for w in nb.split() if w not in cls.TITLE_GENERIC_WORDS}
+        if ia and ib and not (ia & ib):
+            return 0
+        return cls._token_sort_ratio(na, nb)
+
+    @classmethod
+    def same_location(cls, a, b):
+        def norm_loc(loc):
+            s = re.sub(r"\s+", " ", re.sub(r"[^a-z ]", " ", (loc or "").lower())).strip()
+            return cls.LOCATION_ALIASES.get(s, s)
+
+        na, nb = norm_loc(a), norm_loc(b)
+        if not na or not nb:
+            return False
+        if na == nb:
+            return True
+        ta = {w for w in na.split() if w not in cls.LOCATION_STOPWORDS}
+        tb = {w for w in nb.split() if w not in cls.LOCATION_STOPWORDS}
+        return bool(ta and tb and ta & tb)
+
+    @classmethod
+    def compare(cls, a, b, title_threshold=DUP_THRESHOLD):
+        if cls.has_edition_conflict(a, b):
+            return "not_duplicate", "conflicting edition dates or years", 0
+        url_a = cls.normalize_link(a.get("url") or a.get("source_url") or "")
+        url_b = cls.normalize_link(b.get("url") or b.get("source_url") or "")
+        reg_a = cls.normalize_link(a.get("registration_url") or a.get("registration_link") or "")
+        reg_b = cls.normalize_link(b.get("registration_url") or b.get("registration_link") or "")
+        if url_a and url_b and url_a == url_b:
+            return "duplicate", "L1 exact canonical url", 100
+        if reg_a and reg_b and reg_a == reg_b:
+            return "duplicate", "L1 exact registration_link", 100
+        if (url_a and reg_b and url_a == reg_b) or (reg_a and url_b and reg_a == url_b):
+            return "duplicate", "L1 exact url/registration_link", 100
+        host_of = lambda lnk: (lnk or "").split("/", 1)[0].split("?", 1)[0]
+        src_a = (a.get("source") or a.get("source_name") or "").strip().lower()
+        src_b = (b.get("source") or b.get("source_name") or "").strip().lower()
+        sid_a = str(a.get("source_id") or "").strip()
+        sid_b = str(b.get("source_id") or "").strip()
+        if src_a and src_a != "unknown" and src_a == src_b and sid_a and sid_a == sid_b and not sid_a.startswith(f"{src_a}_row_"):
+            hua, hub = host_of(url_a), host_of(url_b)
+            hra, hrb = host_of(reg_a), host_of(reg_b)
+            if not ((hua and hub and hua != hub) or (not (hua and hub) and hra and hrb and hra != hrb)):
+                return "duplicate", "L1a exact (source, source_id)", 100
+        title_a, title_b = a.get("title") or "", b.get("title") or ""
+        for la, lb in ((url_a, url_b), (reg_a, reg_b)):
+            ida, idb = cls.trailing_id(la), cls.trailing_id(lb)
+            if ida and ida == idb and host_of(la) == host_of(lb) and cls.title_similarity(title_a, title_b) >= 60:
+                return "duplicate", "L1b same source ID in URL", 100
+        score = cls.title_similarity(title_a, title_b)
+        da, db = cls.parse_date(a.get("start_date", "")), cls.parse_date(b.get("start_date", ""))
+        date_ok = da is not None and db is not None and abs((da - db).days) <= cls.MAX_DATE_DIFF_DAYS
+        loc_a = a.get("location") or (a.get("mode") if str(a.get("mode") or "").strip().lower() in {"online", "virtual"} else "")
+        loc_b = b.get("location") or (b.get("mode") if str(b.get("mode") or "").strip().lower() in {"online", "virtual"} else "")
+        loc_ok = cls.same_location(loc_a, loc_b)
+        oa = " ".join(w for w in re.sub(r"[^a-z0-9 ]", " ", (a.get("organizer") or a.get("organization") or "").lower()).split() if w not in cls.ORG_STOPWORDS)
+        ob = " ".join(w for w in re.sub(r"[^a-z0-9 ]", " ", (b.get("organizer") or b.get("organization") or "").lower()).split() if w not in cls.ORG_STOPWORDS)
+        if oa and ob and cls._token_sort_ratio(oa, ob) < cls.ORG_MIN_SIM:
+            return "not_duplicate", "organizer mismatch", score
+        date_close = da is not None and db is not None and abs((da - db).days) <= cls.UNCERTAIN_DATE_DAYS
+        if score >= title_threshold and date_ok and loc_ok:
+            return "duplicate", f"L2 title={score:.0f} date_ok loc_ok", score
+        if score >= cls.UNCERTAIN_THRESHOLD and date_close:
+            return "uncertain", f"title={score:.0f} date_ok={date_ok} loc_ok={loc_ok}", score
+        return "not_duplicate", f"title={score:.0f} date_ok={date_ok} loc_ok={loc_ok}", score
+
+
 def _load_dedup_module():
     dedup_path = Path(__file__).resolve().parents[2] / "modules" / "2.4-dedup" / "dedup.py"
-    spec = importlib.util.spec_from_file_location("module_2_4_dedup", dedup_path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"Unable to load deduplication module at {dedup_path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    if not dedup_path.is_file():
+        return _FallbackDedup
+    try:
+        spec = importlib.util.spec_from_file_location("module_2_4_dedup", dedup_path)
+        if spec is None or spec.loader is None:
+            return _FallbackDedup
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return _FallbackDedup
 
 
 _dedup = _load_dedup_module()

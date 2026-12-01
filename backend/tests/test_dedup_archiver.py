@@ -481,3 +481,33 @@ def test_stale_observation_protection_ignores_older_scraped_at(db):
 
     with pytest.raises(HTTPException):
         get_event_history(db, 999999)
+
+
+def test_fallback_dedup_works_when_module_directory_is_absent(monkeypatch, db):
+    from app.services import event_service
+
+    monkeypatch.setattr(event_service, "_dedup", event_service._FallbackDedup)
+    t0 = datetime(2026, 12, 1, 10, 0)
+    res = ingest_events(
+        db,
+        [
+            _base_event(title="Cloud Hack 2026", url="https://a.test/cloud", scraped_at=t0),
+            _base_event(
+                title="Cloud Hack 2026",
+                url="https://www.a.test/cloud/?utm_source=x",
+                scraped_at=t0 + timedelta(hours=1),
+            ),
+            _base_event(
+                title="Cloud Hack 2027",
+                url="https://a.test/cloud",
+                start_date=datetime(2027, 12, 15),
+                end_date=datetime(2027, 12, 16),
+                scraped_at=t0,
+            ),
+        ],
+        auto_archive=False,
+        now=t0,
+    )
+    assert res["inserted"] == 2
+    assert res["unchanged"] == 1
+    assert db.scalar(select(func.count()).select_from(Hackathon)) == 2
