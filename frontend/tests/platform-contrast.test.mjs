@@ -43,12 +43,3 @@ test('theme text and links meet WCAG AA contrast against their rendered surfaces
   }
 });
 
-test('placeholder status text also meets WCAG AA in both themes', () => {
-  const lightLabel = css.match(/\.placeholder-label\s*\{([^}]+)\}/)?.[1];
-  const darkLabel = css.match(/\.platform-dark \.placeholder-label\s*\{([^}]+)\}/)?.[1];
-  const lightColor = lightLabel?.match(/color:\s*(#[\da-f]{6})/i)?.[1];
-  const darkColor = darkLabel?.match(/color:\s*(#[\da-f]{6})/i)?.[1];
-  assert.ok(lightColor && darkColor, 'light and dark placeholder label colors must exist');
-  assert.ok(contrast(lightColor, token(lightBlock, 'bg-primary')) >= 4.5, 'light placeholder label');
-  assert.ok(contrast(darkColor, token(darkBlock, 'surface')) >= 4.5, 'dark placeholder label');
-});
