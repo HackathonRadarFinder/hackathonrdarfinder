@@ -33,12 +33,23 @@ function isFresh(item) {
 
 function formatDate(value) {
   if (!value) return 'Not provided';
+
   const date = new Date(value);
+
   return Number.isNaN(date.getTime())
     ? 'Not provided'
     : date.toLocaleDateString();
 }
 
+function formatDateTime(value) {
+  if (!value) return 'Not provided';
+
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? 'Not provided'
+    : date.toLocaleString();
+}
 export default function JobsPortal({ type = 'jobs' }) {
   const isInternship = type === 'internships';
   const heading = isInternship ? 'Internships' : 'Jobs';
@@ -305,7 +316,7 @@ export default function JobsPortal({ type = 'jobs' }) {
                 </div>
 
                 <p className="jobs-compensation">
-                  Compensation: <strong>{item.compensation || item.salary || 'Unknown'}</strong>
+                  Compensation: <strong>{item.compensation ?? item.salary ?? 'Unknown'}</strong>
                 </p>
 
                 {item.description && <p className="jobs-description">{item.description}</p>}
@@ -317,14 +328,25 @@ export default function JobsPortal({ type = 'jobs' }) {
                 )}
 
                 <div className="jobs-provenance">
-                  <span>Source: {item.source || 'Not disclosed'}</span>
+                  <span>Source: {item.source ?? 'Unknown'}</span>
                   <span>Posted: {formatDate(postedAt)}</span>
-                  <span>Updated: {formatDate(updatedAt)}</span>
-                  {isFresh(item) && <strong className="jobs-fresh">New · Within 14 days</strong>}
+                  <span>Last updated: {formatDateTime(updatedAt)}</span>
+                  {postedAt && (
+                    <strong className="jobs-fresh">
+                       {isFresh(item) ? 'New · Within 14 days' : 'Older than 14 days'}
+                    </strong>
+                  )}
+
+                  {!postedAt && (
+                    <span>Posting date unavailable</span>
+                  )}
                 </div>
 
                 <div className="jobs-card-footer">
-                  <span>Application takes place on the employer's website.</span>
+                  <span>
+                    You will be redirected to the employer's website to complete your
+                    application. Applications are not submitted through this portal.
+                  </span>
                   {applyUrl ? (
                     <a href={applyUrl} target="_blank" rel="noopener noreferrer">
                       Apply externally <ExternalLink size={15} />
