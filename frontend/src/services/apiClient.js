@@ -49,6 +49,7 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
     }
     let data;
     try { data = await response.json(); } catch { throw new Error('The API returned an unreadable response.'); }
+    if (data === null) throw new Error('The API returned a null response.');
     if (!response.ok) {
       if (response.status === 401 && requestToken && requestToken === token) clearSession();
       const message = data.message || (typeof data.detail === 'string' ? data.detail : 'Request failed.');
@@ -84,10 +85,20 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       throw error;
     }
   }
+
   async function logout() {
     try {
       if (token) await request('/auth/logout', { method: 'POST' });
     } finally { clearSession(); }
+  }
+  function investorFilterQuery(filters = {}) {
+    const params = new URLSearchParams();
+    for (const key of ['industry', 'country', 'stage', 'portfolio']) {
+      const value = filters?.[key];
+      if (typeof value === 'string' && value.trim()) params.set(key, value.trim());
+    }
+    const query = params.toString();
+    return query ? `?${query}` : '';
   }
   return {
     request, login, logout, clearSession,
@@ -117,6 +128,8 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       });
     },
     async events({ page = 1, pageSize = 12, q, location, mode, organizationId, state, institutionId, startFrom, startTo, deadlineFrom, deadlineTo, sort, period } = {}, signal) {
+      if (!Number.isInteger(page) || page < 1 || page > 2_147_483_647) throw new Error('Invalid event page.');
+      if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) throw new Error('Invalid event page size.');
       const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
       if (q?.trim()) params.set('q', q.trim());
       if (location?.trim()) params.set('location', location.trim());
@@ -146,6 +159,19 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
     async discoveryCoverage(signal) { return request('/admin/discovery/coverage', { signal }); },
     async discoveryRuns(signal) { return (await request('/admin/discovery/runs', { signal })).data; },
     async organizations(signal) { return (await request('/organizations/', { signal, authenticated: false })).data; },
+    async investors(filters, signal) {
+      const result = await request(`/investors${investorFilterQuery(filters)}`, { signal, authenticated: false });
+      if (!Array.isArray(result?.data)) throw new Error('Invalid investor list response.');
+      return result.data;
+    },
+    async investor(id, filters, signal) {
+      if (!/^\d+$/.test(String(id)) || Number(id) < 1 || Number(id) > 2_147_483_647) throw new Error('Invalid investor ID.');
+      const result = await request(`/investors/${id}${investorFilterQuery(filters)}`, { signal, authenticated: false });
+      if (!result?.data || typeof result.data !== 'object' || Array.isArray(result.data)) {
+        throw new Error('Invalid investor response.');
+      }
+      return result.data;
+    },
     async eventDiscovery(id, signal) {
       if (!/^\d+$/.test(String(id)) || Number(id) < 1 || Number(id) > 2_147_483_647) throw new Error('Invalid event ID.');
       return (await request(`/events/${id}/discovery`, { signal, authenticated: false })).data;
