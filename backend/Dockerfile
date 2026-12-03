@@ -13,6 +13,7 @@ COPY scraper ./scraper
 COPY workers ./workers
 COPY radar_collector/radar_scraper.py ./radar_collector/radar_scraper.py
 COPY modules/2.2-collector ./modules/2.2-collector
+COPY modules/2.4-dedup/dedup.py ./modules/2.4-dedup/dedup.py
 COPY alembic.ini ./alembic.ini
 RUN mkdir -p /app/collector-data && chown 10001:10001 /app/collector-data
 USER 10001:10001

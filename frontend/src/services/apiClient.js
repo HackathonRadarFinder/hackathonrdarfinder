@@ -105,7 +105,17 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       await request('/auth/register', { method: 'POST', authenticated: false, body: { name: name.trim(), email: email.trim(), password } });
       return login(email, password);
     },
-    async forgotPassword() { throw new Error('Password reset is not supported by this backend yet. No email was sent.'); },
+    forgotPassword(email) {
+      return request('/auth/password-reset/request', {
+        method: 'POST', authenticated: false, body: { email: email.trim() },
+      });
+    },
+    confirmPasswordReset(email, code, newPassword) {
+      return request('/auth/password-reset/confirm', {
+        method: 'POST', authenticated: false,
+        body: { email: email.trim(), code: code.trim(), new_password: newPassword },
+      });
+    },
     async events({ page = 1, pageSize = 12, q, location, mode, organizationId, state, institutionId, startFrom, startTo, deadlineFrom, deadlineTo, sort, period } = {}, signal) {
       const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
       if (q?.trim()) params.set('q', q.trim());
@@ -131,7 +141,47 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       const result = await request(`/events/${id}`, { signal, authenticated: false });
       return result.data;
     },
-    async institutions(state, search, signal, page = 1, pageSize = 100) { const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) }); if (state) params.set('state', state); if (search?.trim()) params.set('q', search.trim()); return request(`/institutions?${params}`, { signal, authenticated: false }); },
+
+    async jobs(filters = {}, signal) {
+      const params = new URLSearchParams({
+        page: String(filters.page || 1),
+        page_size: String(filters.pageSize || 12),
+      });
+      if (filters.role?.trim()) params.set('role', filters.role.trim());
+      if (filters.location?.trim()) params.set('location', filters.location.trim());
+      if (filters.remoteMode) params.set('remote_mode', filters.remoteMode);
+      if (filters.skills?.length) params.set('skills', filters.skills.join(','));
+      if (filters.postedWithinDays) params.set('posted_within_days', String(filters.postedWithinDays));
+      if (filters.employer?.trim()) params.set('employer', filters.employer.trim());
+
+      const result = await request(`/jobs/?${params}`, { signal, authenticated: false });
+      if (!Array.isArray(result.data) || !Number.isInteger(result.total) ||
+          !Number.isInteger(result.page)) {
+        throw new Error('Invalid jobs page response.');
+      }
+      return result;
+    },
+    async internships(filters = {}, signal) {
+      const params = new URLSearchParams({
+        page: String(filters.page || 1),
+        page_size: String(filters.pageSize || 12),
+      });
+      if (filters.role?.trim()) params.set('role', filters.role.trim());
+      if (filters.location?.trim()) params.set('location', filters.location.trim());
+      if (filters.remoteMode) params.set('remote_mode', filters.remoteMode);
+      if (filters.skills?.length) params.set('skills', filters.skills.join(','));
+      if (filters.postedWithinDays) params.set('posted_within_days', String(filters.postedWithinDays));
+      if (filters.employer?.trim()) params.set('employer', filters.employer.trim());
+
+      const result = await request(`/internships/?${params}`, { signal, authenticated: false });
+      if (!Array.isArray(result.data) || !Number.isInteger(result.total) ||
+          !Number.isInteger(result.page)) {
+        throw new Error('Invalid internships page response.');
+      }
+      return result;
+    },
+        async institutions(state, search, signal, page = 1, pageSize = 100, district = '', university = '', type = '') { const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) }); if (state) params.set('state', state); if (district) params.set('district', district); if (university) params.set('university', university); if (type) params.set('type', type); if (search?.trim()) params.set('q', search.trim()); return request(`/institutions?${params}`, { signal, authenticated: false }); }, 
+    async institutionFilters(state, signal) { const params = new URLSearchParams(); if (state) params.set('state', state); return request(`/institutions/facets?${params}`, { signal, authenticated: false }); },
     async discoveryCoverage(signal) { return request('/admin/discovery/coverage', { signal }); },
     async discoveryRuns(signal) { return (await request('/admin/discovery/runs', { signal })).data; },
     async organizations(signal) { return (await request('/organizations/', { signal, authenticated: false })).data; },
@@ -139,6 +189,7 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       if (!/^\d+$/.test(String(id)) || Number(id) < 1 || Number(id) > 2_147_483_647) throw new Error('Invalid event ID.');
       return (await request(`/events/${id}/discovery`, { signal, authenticated: false })).data;
     },
+        reportListing(payload) { return request('/listings/report', { method: 'POST', body: payload }); },
     async saved(signal) { return (await request('/account/saved', { signal })).data; },
     async save(id, saved) { return request(`/account/saved/${id}`, { method: saved ? 'DELETE' : 'PUT' }); },
     preferences(signal) { return request('/account/preferences', { signal }); },
