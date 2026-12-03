@@ -141,6 +141,45 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       const result = await request(`/events/${id}`, { signal, authenticated: false });
       return result.data;
     },
+
+    async jobs(filters = {}, signal) {
+      const params = new URLSearchParams({
+        page: String(filters.page || 1),
+        page_size: String(filters.pageSize || 12),
+      });
+      if (filters.role?.trim()) params.set('role', filters.role.trim());
+      if (filters.location?.trim()) params.set('location', filters.location.trim());
+      if (filters.remoteMode) params.set('remote_mode', filters.remoteMode);
+      if (filters.skills?.length) params.set('skills', filters.skills.join(','));
+      if (filters.postedWithinDays) params.set('posted_within_days', String(filters.postedWithinDays));
+      if (filters.employer?.trim()) params.set('employer', filters.employer.trim());
+
+      const result = await request(`/jobs/?${params}`, { signal, authenticated: false });
+      if (!Array.isArray(result.data) || !Number.isInteger(result.total) ||
+          !Number.isInteger(result.page)) {
+        throw new Error('Invalid jobs page response.');
+      }
+      return result;
+    },
+    async internships(filters = {}, signal) {
+      const params = new URLSearchParams({
+        page: String(filters.page || 1),
+        page_size: String(filters.pageSize || 12),
+      });
+      if (filters.role?.trim()) params.set('role', filters.role.trim());
+      if (filters.location?.trim()) params.set('location', filters.location.trim());
+      if (filters.remoteMode) params.set('remote_mode', filters.remoteMode);
+      if (filters.skills?.length) params.set('skills', filters.skills.join(','));
+      if (filters.postedWithinDays) params.set('posted_within_days', String(filters.postedWithinDays));
+      if (filters.employer?.trim()) params.set('employer', filters.employer.trim());
+
+      const result = await request(`/internships/?${params}`, { signal, authenticated: false });
+      if (!Array.isArray(result.data) || !Number.isInteger(result.total) ||
+          !Number.isInteger(result.page)) {
+        throw new Error('Invalid internships page response.');
+      }
+      return result;
+    },
         async institutions(state, search, signal, page = 1, pageSize = 100, district = '', university = '', type = '') { const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) }); if (state) params.set('state', state); if (district) params.set('district', district); if (university) params.set('university', university); if (type) params.set('type', type); if (search?.trim()) params.set('q', search.trim()); return request(`/institutions?${params}`, { signal, authenticated: false }); }, 
     async institutionFilters(state, signal) { const params = new URLSearchParams(); if (state) params.set('state', state); return request(`/institutions/facets?${params}`, { signal, authenticated: false }); },
     async discoveryCoverage(signal) { return request('/admin/discovery/coverage', { signal }); },
