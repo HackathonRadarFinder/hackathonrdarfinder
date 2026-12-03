@@ -15,3 +15,53 @@ test('public portal has no demo advertising and redirects old demo bookmarks', (
   assert.doesNotMatch(live, /Fictional design demo|Explore the design demo|>Design demo</);
   assert.match(live, /path="\/demo\/\*" element=\{<Navigate replace to="\/explore" \/>\}/);
 });
+
+test('Jobs, Internships, and Investors have navigation, routes, and searchable categories', () => {
+  for (const path of ['/jobs', '/internships', '/investors']) {
+    assert.match(live, new RegExp(`NavLink to="${path.replace('/', '\\/')}"`));
+    assert.match(live, new RegExp(`Route path="${path.replace('/', '\\/')}"`));
+  }
+  assert.match(live, /Route path="\/investors\/:id"/);
+  assert.match(live, /api\.investors/);
+  assert.match(live, /<h3>Jobs<\/h3>/);
+  assert.match(live, /<h3>Internships<\/h3>/);
+  assert.match(live, /<h3>Investors<\/h3>/);
+  assert.match(live, /className="platform-unknown-badge">Unknown<\/span>/);
+});
+
+test('global search submits Enter and routes job terms to Jobs', () => {
+  assert.match(live, /role="search" onSubmit=\{handleSearchSubmit\}/);
+  assert.match(live, /function handleSearchSubmit\(event\)/);
+  assert.match(live, /\/\\bjobs\?\\b/);
+  assert.match(live, /\/\\binternships\?\\b/);
+  assert.match(live, /\$\{categoryRoute\}\?q=\$\{encodeURIComponent\(rawSearch\)\}/);
+  assert.match(live, /aria-label="Search events, universities, jobs, internships, and investors"/);
+  assert.match(live, /navigate\(destination\)/);
+});
+
+test('investor directory and detail expose only supported portfolio filters', () => {
+  assert.match(live, /className="investor-filters"/);
+  assert.match(live, /Industry<input/);
+  assert.match(live, /Country<input/);
+  assert.match(live, /Stage<input/);
+  assert.match(live, /Portfolio<input/);
+  assert.match(live, /api\.investors\(filters, signal\)/);
+  assert.match(live, /api\.investor\(id, filters, signal\)/);
+});
+
+test('Jobs and Internships preserve the search and explain that no listings API exists', () => {
+  assert.match(live, /new URLSearchParams\(search\)\.get\('q'\)/);
+  assert.match(live, /Listings are not available yet/);
+  assert.match(live, /current backend does not provide/);
+  assert.match(live, /<OpportunityDirectory title="Jobs" \/>/);
+  assert.match(live, /<OpportunityDirectory title="Internships" \/>/);
+  assert.doesNotMatch(live, /Browse (jobs|internships) <UnknownBadge/);
+});
+
+test('Unknown is used consistently for missing entity values and common placeholder strings', () => {
+  assert.match(live, /function FieldValue\(\{ value \}\)/);
+  assert.match(live, /'not provided', 'not available', 'n\/a', 'none', 'null', 'undefined'/);
+  assert.match(live, /Number\.isFinite\(value\)/);
+  assert.match(live, /<FieldValue value=\{event\.description\} \/>/);
+  assert.match(live, /<FieldValue value=\{row\.name\} \/>/);
+});
