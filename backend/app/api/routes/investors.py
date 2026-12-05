@@ -12,7 +12,8 @@ from app.schemas.investor import InvestorDetailResponse, InvestorResponse
 from app.schemas.responses import DatabaseId, DataResponse, ERROR_RESPONSES
 
 
-router = APIRouter(prefix="/investors", tags=["Investors"], responses=ERROR_RESPONSES)
+v1_router = APIRouter(responses=ERROR_RESPONSES)
+router = APIRouter(tags=["Investors"], responses=ERROR_RESPONSES)
 FilterText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 
 
@@ -41,7 +42,7 @@ def matching_investments(investor_id, filters: PortfolioFilters):
     return statement
 
 
-@router.get("", response_model=DataResponse[list[InvestorResponse]])
+@v1_router.get("", response_model=DataResponse[list[InvestorResponse]])
 def list_investors(filters: Annotated[PortfolioFilters, Query()], db: Session = Depends(get_db)):
     statement = select(Investor).options(selectinload(Investor.funds)).order_by(Investor.id)
     if filters.model_fields_set:
@@ -49,7 +50,7 @@ def list_investors(filters: Annotated[PortfolioFilters, Query()], db: Session = 
     return {"message": "Investors fetched successfully", "data": db.scalars(statement).all()}
 
 
-@router.get("/{investor_id}", response_model=DataResponse[InvestorDetailResponse])
+@v1_router.get("/{investor_id}", response_model=DataResponse[InvestorDetailResponse])
 def get_investor(
     investor_id: DatabaseId, filters: Annotated[PortfolioFilters, Query()], db: Session = Depends(get_db)
 ):
@@ -67,3 +68,6 @@ def get_investor(
         "data": {"id": investor.id, "name": investor.name, "funds": investor.funds,
                  "portfolio": portfolio},
     }
+
+
+router.include_router(v1_router, prefix="/investors")
