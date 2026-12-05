@@ -13,12 +13,13 @@ class Hackathon(Base):
     organization_id = Column(
         Integer,
         ForeignKey("organizations.id"),
-        nullable=True
+        nullable=True,
+        index=True,
     )
 
-    start_date = Column(DateTime, nullable=True)
+    start_date = Column(DateTime, nullable=True, index=True)
     end_date = Column(DateTime, nullable=True)
-    registration_deadline = Column(DateTime, nullable=True)
+    registration_deadline = Column(DateTime, nullable=True, index=True)
 
     location = Column(String(255), nullable=True)
     mode = Column(String(50), nullable=True)
