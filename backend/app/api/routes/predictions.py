@@ -15,9 +15,7 @@ from ai.neural_prediction_model import predict_next_hackathon as neural_predict
 from ai.discovery_history import export_observations
 from ai.temporal_prediction import evaluate, load_review, readiness
 
-v1_router = APIRouter(
-    tags=["Predictions"]
-)
+v1_router = APIRouter()
 router = APIRouter(
     prefix="/predictions",
     tags=["Predictions"]

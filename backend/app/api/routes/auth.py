@@ -29,9 +29,7 @@ from app.api.deps import (
 )
 
 
-v1_router = APIRouter(
-    tags=["Authentication & RBAC"],
-)
+v1_router = APIRouter()
 router = APIRouter(
     prefix="/auth",
     tags=["Authentication & RBAC"],

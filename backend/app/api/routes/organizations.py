@@ -7,7 +7,7 @@ from app.schemas.organization import OrganizationCreate, OrganizationResponse
 from app.schemas.responses import DatabaseId, DataResponse, ERROR_RESPONSES, MessageResponse
 from app.services import organization_service
 
-v1_router = APIRouter(tags=["Organizations"], responses=ERROR_RESPONSES)
+v1_router = APIRouter(responses=ERROR_RESPONSES)
 router = APIRouter(prefix="/organizations", tags=["Organizations"], responses=ERROR_RESPONSES)
 
 

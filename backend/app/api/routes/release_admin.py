@@ -8,7 +8,7 @@ from app.api.deps import require_admin
 from app.core.database import get_db
 from app.services import release_admin
 
-v1_router = APIRouter(tags=['Admin operations'], dependencies=[Depends(require_admin)])
+v1_router = APIRouter(dependencies=[Depends(require_admin)])
 router = APIRouter(prefix='/admin', tags=['Admin operations'], dependencies=[Depends(require_admin)])
 
 

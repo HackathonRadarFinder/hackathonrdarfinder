@@ -7,7 +7,7 @@ datastore backend (such as Redis).
 """
 from __future__ import annotations
 
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass
 import ipaddress
 import math
@@ -19,7 +19,7 @@ from uuid import UUID
 import jwt
 from fastapi import Request
 
-from app.core.config import settings
+from app.core.config import parse_trusted_proxy_networks, settings
 
 
 _EXEMPT_PATHS = frozenset({"/health", "/ready", "/api/v1/health"})
@@ -38,6 +38,9 @@ _RESOURCE_ALIASES = {
     "analytics": "analytics",
     "auth": "auth",
     "admin": "admin",
+    "jobs": "jobs",
+    "internships": "internships",
+    "search": "search",
 }
 
 
@@ -53,14 +56,33 @@ class RateLimitDecision:
 class InMemorySlidingWindowStore:
     """Thread-safe in-process sliding-window counter store."""
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic):
+    def __init__(
+        self,
+        clock: Callable[[], float] = time.monotonic,
+        max_buckets: int = 10_000,
+    ):
+        if max_buckets < 1:
+            raise ValueError("max_buckets must be at least 1")
         self._clock = clock
+        self._max_buckets = max_buckets
         self._lock = threading.Lock()
-        self._buckets: dict[tuple[str, str, str], deque[float]] = {}
+        self._buckets: OrderedDict[tuple[str, str, str], deque[float]] = OrderedDict()
 
     def reset(self) -> None:
         with self._lock:
             self._buckets.clear()
+
+    @property
+    def bucket_count(self) -> int:
+        with self._lock:
+            return len(self._buckets)
+
+    def _prune_expired_buckets(self, cutoff: float) -> None:
+        while self._buckets:
+            _, entries = next(iter(self._buckets.items()))
+            if entries[-1] > cutoff:
+                break
+            self._buckets.popitem(last=False)
 
     def check_and_record(
         self,
@@ -76,7 +98,21 @@ class InMemorySlidingWindowStore:
             enforced_limit = 0
             max_retry_after = 0
 
-            # First pass: prune expired entries and check whether any bucket is already full.
+            # Ordered access lets expired idle buckets be removed without scanning the store.
+            self._prune_expired_buckets(cutoff)
+
+            required_keys = {key for key, _ in buckets}
+            if len(required_keys) > self._max_buckets:
+                retry_after = max(1, window_seconds)
+                return RateLimitDecision(
+                    allowed=False,
+                    limit=min((limit for _, limit in buckets), default=1),
+                    remaining=0,
+                    retry_after=retry_after,
+                    reset_at=int(time.time()) + retry_after,
+                )
+
+            # First pass: check whether any bucket is already full.
             for key, limit in buckets:
                 entries = self._buckets.get(key)
                 if entries is not None:
@@ -85,6 +121,8 @@ class InMemorySlidingWindowStore:
                     if not entries:
                         self._buckets.pop(key, None)
                         entries = None
+                    else:
+                        self._buckets.move_to_end(key)
 
                 count = len(entries) if entries is not None else 0
                 if count >= limit:
@@ -106,7 +144,26 @@ class InMemorySlidingWindowStore:
 
             # Second pass: all buckets permit this request, so record it across all keys.
             for key, limit in buckets:
-                entries = self._buckets.setdefault(key, deque())
+                entries = self._buckets.get(key)
+                if entries is None:
+                    while len(self._buckets) >= self._max_buckets:
+                        oldest_unused = next(
+                            (stored_key for stored_key in self._buckets if stored_key not in required_keys),
+                            None,
+                        )
+                        if oldest_unused is None:
+                            retry_after = max(1, window_seconds)
+                            return RateLimitDecision(
+                                allowed=False,
+                                limit=limit,
+                                remaining=0,
+                                retry_after=retry_after,
+                                reset_at=int(time.time()) + retry_after,
+                            )
+                        self._buckets.pop(oldest_unused)
+                    entries = deque()
+                    self._buckets[key] = entries
+                self._buckets.move_to_end(key)
                 entries.append(now)
                 remaining = max(0, limit - len(entries))
                 if best_remaining is None or remaining < best_remaining:
@@ -121,16 +178,6 @@ class InMemorySlidingWindowStore:
                 retry_after=0,
                 reset_at=reset_at,
             )
-
-
-def _parse_trusted_networks(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
-    networks = []
-    for item in (raw or "").split(","):
-        token = item.strip()
-        if not token:
-            continue
-        networks.append(ipaddress.ip_network(token, strict=False))
-    return tuple(networks)
 
 
 def _is_trusted_ip(ip_str: str, networks: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]) -> bool:
@@ -157,7 +204,7 @@ def extract_client_ip(request: Request, trusted_proxies_raw: str | None = None) 
     """Resolve the client IP, honoring forwarding headers only from configured trusted proxies."""
     peer_host = request.client.host if request.client and request.client.host else ""
     peer_ip = _parse_ip(peer_host) or peer_host
-    networks = _parse_trusted_networks(
+    networks = parse_trusted_proxy_networks(
         settings.TRUSTED_PROXY_IPS if trusted_proxies_raw is None else trusted_proxies_raw
     )
 
@@ -240,16 +287,25 @@ def resolve_buckets(
         if canonical in {"/auth/password-reset/request", "/auth/password-reset/confirm"}:
             return [(("ip", "password_reset", client_ip), settings.RATE_LIMIT_PASSWORD_RESET_LIMIT)]
 
-    if canonical == "/admin/discovery" or canonical.startswith("/admin/discovery/") or canonical == "/admin/ingestion" or canonical.startswith("/admin/ingestion/"):
-        identity = ("acct", "admin_ingestion", account_id) if account_id else ("ip", "admin_ingestion", client_ip)
-        return [(identity, settings.RATE_LIMIT_ADMIN_LIMIT)]
+    if (
+        canonical == "/admin/discovery"
+        or canonical.startswith("/admin/discovery/")
+        or canonical == "/admin/ingestion"
+        or canonical.startswith("/admin/ingestion/")
+    ):
+        buckets = [(("ip", "admin_ingestion", client_ip), settings.RATE_LIMIT_ADMIN_LIMIT)]
+        if account_id:
+            buckets.append((("acct", "admin_ingestion", account_id), settings.RATE_LIMIT_ADMIN_LIMIT))
+        return buckets
 
     if canonical == "/admin" or canonical.startswith("/admin/"):
-        identity = ("acct", "admin", account_id) if account_id else ("ip", "admin", client_ip)
-        return [(identity, settings.RATE_LIMIT_ADMIN_LIMIT)]
+        buckets = [(("ip", "admin", client_ip), settings.RATE_LIMIT_ADMIN_LIMIT)]
+        if account_id:
+            buckets.append((("acct", "admin", account_id), settings.RATE_LIMIT_ADMIN_LIMIT))
+        return buckets
 
     first_segment = canonical.lstrip("/").split("/", 1)[0] or "root"
-    resource = _RESOURCE_ALIASES.get(first_segment, first_segment)
+    resource = _RESOURCE_ALIASES.get(first_segment, "unknown")
 
     if account_id:
         return [

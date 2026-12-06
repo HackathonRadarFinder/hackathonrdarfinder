@@ -125,6 +125,33 @@ def test_versioned_resources_registered_in_openapi(resource):
     assert any(path == prefix or path.startswith(prefix + "/") for path in paths)
 
 
+def test_versioned_operations_have_unique_swagger_tags():
+    response = TestClient(app).get("/openapi.json")
+    assert response.status_code == 200
+    paths = response.json()["paths"]
+    expected_tags = {
+        ("/api/v1/admin/status", "get"): ["Admin"],
+        ("/api/v1/auth/status", "get"): ["Authentication & RBAC"],
+        ("/api/v1/admin/duplicates", "get"): ["Duplicate review"],
+        ("/api/v1/notifications/", "get"): ["Notifications"],
+        ("/api/v1/organizations/", "get"): ["Organizations"],
+        ("/api/v1/predictions/catalog", "get"): ["Predictions"],
+        ("/api/v1/admin/audit", "get"): ["Admin operations"],
+    }
+
+    for (path, method), expected in expected_tags.items():
+        operation = paths[path][method]
+        assert operation["tags"] == expected
+
+    for path, path_item in paths.items():
+        if not path.startswith("/api/v1/"):
+            continue
+        for method, operation in path_item.items():
+            if method in {"get", "post", "put", "patch", "delete", "options", "head", "trace"}:
+                tags = operation.get("tags", [])
+                assert len(tags) == len(set(tags)), (path, method, tags)
+
+
 def test_public_v1_endpoints_match_legacy_responses(v1_client):
     client, _, seeded = v1_client
 
@@ -154,6 +181,33 @@ def test_public_v1_endpoints_match_legacy_responses(v1_client):
     assert client.get("/api/v1/predictions/catalog").json() == client.get("/predictions/catalog").json()
 
 
+def test_health_notifications_recommendations_and_profile_match_legacy(v1_client):
+    client, headers, _ = v1_client
+
+    legacy_health = client.get("/health")
+    v1_health = client.get("/api/v1/health")
+    assert legacy_health.status_code == v1_health.status_code == 200
+    assert v1_health.json()["service"] == legacy_health.json()["service"]
+    assert v1_health.json()["version"] == legacy_health.json()["version"]
+
+    auth = headers["user"]
+    legacy_notifications = client.get("/notifications/", headers=auth)
+    v1_notifications = client.get("/api/v1/notifications/", headers=auth)
+    assert v1_notifications.status_code == legacy_notifications.status_code == 200
+    assert v1_notifications.json() == legacy_notifications.json()
+
+    legacy_recommendations = client.get("/account/recommendations", headers=auth)
+    v1_recommendations = client.get("/api/v1/users/recommendations", headers=auth)
+    assert v1_recommendations.status_code == legacy_recommendations.status_code == 200
+    assert v1_recommendations.json() == legacy_recommendations.json()
+
+    profile_update = {"name": "Updated V1 User"}
+    v1_profile = client.put("/api/v1/users/profile", json=profile_update, headers=auth)
+    legacy_profile = client.put("/account/profile", json=profile_update, headers=auth)
+    assert v1_profile.status_code == legacy_profile.status_code == 200
+    assert v1_profile.json() == legacy_profile.json()
+
+
 def test_user_and_admin_ingestion_rbac_preserved_on_v1(v1_client):
     client, headers, seeded = v1_client
 
@@ -164,8 +218,10 @@ def test_user_and_admin_ingestion_rbac_preserved_on_v1(v1_client):
     assert {"code", "message", "details", "request_id", "timestamp"}.issubset(unauth_user.json())
 
     # Authenticated user can access /api/v1/users/*
-    save_resp = client.put(f"/api/v1/users/saved/{seeded['hackathon_id']}", headers=headers["user"])
-    assert save_resp.status_code == 200
+    v1_save = client.put(f"/api/v1/users/saved/{seeded['hackathon_id']}", headers=headers["user"])
+    legacy_save = client.put(f"/account/saved/{seeded['hackathon_id']}", headers=headers["user"])
+    assert v1_save.status_code == legacy_save.status_code == 200
+    assert v1_save.json() == legacy_save.json()
     assert len(client.get("/api/v1/users/saved", headers=headers["user"]).json()["data"]) == 1
     assert len(client.get("/account/saved", headers=headers["user"]).json()["data"]) == 1
 

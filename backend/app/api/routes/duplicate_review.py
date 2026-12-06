@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.services.database import database_operation
 from app.services.duplicate_review import candidate_pairs, merge_reviewed, MergeConflict
 
-v1_router = APIRouter(tags=['Duplicate review'])
+v1_router = APIRouter()
 router = APIRouter(tags=['Duplicate review'])
 
 

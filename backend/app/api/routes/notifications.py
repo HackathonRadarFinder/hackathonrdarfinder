@@ -9,9 +9,7 @@ from app.schemas.notification import NotificationResponse
 from app.schemas.responses import DataResponse
 from app.services.database import database_operation
 
-v1_router = APIRouter(
-    tags=["Notifications"]
-)
+v1_router = APIRouter()
 router = APIRouter(
     prefix="/notifications",
     tags=["Notifications"]

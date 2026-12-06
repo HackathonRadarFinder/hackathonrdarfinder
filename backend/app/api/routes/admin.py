@@ -9,7 +9,7 @@ from app.schemas.organization import OrganizationResponse
 from app.schemas.responses import AdminDataResponse, DatabaseId, ERROR_RESPONSES, MessageResponse
 from app.services import admin_service
 
-v1_router = APIRouter(tags=["Admin"], responses=ERROR_RESPONSES)
+v1_router = APIRouter(responses=ERROR_RESPONSES)
 router = APIRouter(prefix="/admin", tags=["Admin"], responses=ERROR_RESPONSES)
 
 
