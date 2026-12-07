@@ -15,6 +15,7 @@ from ai.neural_prediction_model import predict_next_hackathon as neural_predict
 from ai.discovery_history import export_observations
 from ai.temporal_prediction import evaluate, load_review, readiness
 
+v1_router = APIRouter()
 router = APIRouter(
     prefix="/predictions",
     tags=["Predictions"]
@@ -53,7 +54,7 @@ def _catalog_evaluation(db):
     return result
 
 
-@router.get("/catalog")
+@v1_router.get("/catalog")
 def catalog_predictions(db: Session = Depends(get_db)):
     rows = _catalog_evaluation(db)
     return {"message": "Only eligible, calibrated and promoted predictions are public",
@@ -62,7 +63,7 @@ def catalog_predictions(db: Session = Depends(get_db)):
                        "reason": "The baseline is not calibrated or promoted; forecasts remain internal."}}
 
 
-@router.get("/evaluation", dependencies=[Depends(require_data_scientist)])
+@v1_router.get("/evaluation", dependencies=[Depends(require_data_scientist)])
 def evaluation_predictions(db: Session = Depends(get_db)):
     return {"message": "Internal baseline evaluation", "data": _catalog_evaluation(db)}
 
@@ -77,17 +78,17 @@ def _temporal_report(db):
     return evaluate(observations, review, datetime.now(timezone.utc))
 
 
-@router.get('/readiness')
+@v1_router.get('/readiness')
 def prediction_readiness(db: Session = Depends(get_db)):
     return {'data': readiness(_temporal_report(db))}
 
 
-@router.get('/research', dependencies=[Depends(require_data_scientist)])
+@v1_router.get('/research', dependencies=[Depends(require_data_scientist)])
 def temporal_research(db: Session = Depends(get_db)):
     return {'message': 'Observation-aware research; no publication approval', 'data': _temporal_report(db)}
 
 
-@router.get("/")
+@v1_router.get("/")
 def prediction_status():
     return {
         "message": "Prediction API is ready",
@@ -95,13 +96,13 @@ def prediction_status():
     }
 
 
-@router.post("/baseline", dependencies=[Depends(require_data_scientist)])
+@v1_router.post("/baseline", dependencies=[Depends(require_data_scientist)])
 def baseline_prediction(request: PredictionRequest):
     forecast = _baseline_forecast(request.organization, request.historical_dates)
     return baseline_evaluation(forecast, request.historical_dates)
 
 
-@router.post("/neural", dependencies=[Depends(require_data_scientist)])
+@v1_router.post("/neural", dependencies=[Depends(require_data_scientist)])
 def neural_prediction(request: PredictionRequest):
     try:
         return neural_predict(
@@ -120,3 +121,6 @@ def neural_prediction(request: PredictionRequest):
             status_code=400,
             detail=str(error)
         )
+
+
+router.include_router(v1_router)

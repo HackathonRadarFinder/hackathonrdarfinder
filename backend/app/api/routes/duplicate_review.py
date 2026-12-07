@@ -9,6 +9,7 @@ from app.core.database import get_db
 from app.services.database import database_operation
 from app.services.duplicate_review import candidate_pairs, merge_reviewed, MergeConflict
 
+v1_router = APIRouter()
 router = APIRouter(tags=['Duplicate review'])
 
 
@@ -20,13 +21,13 @@ class MergeRequest(BaseModel):
     note: str = Field(min_length=5, max_length=1000)
 
 
-@router.get('/admin/duplicates')
+@v1_router.get('/duplicates')
 def list_duplicates(limit: int = Query(100, ge=1, le=200), actor=Depends(require_admin), db: Session = Depends(get_db)):
     with database_operation(db):
         return candidate_pairs(db, limit=limit)
 
 
-@router.post('/admin/duplicates/merge')
+@v1_router.post('/duplicates/merge')
 def merge_duplicates(body: MergeRequest, actor=Depends(require_admin), db: Session = Depends(get_db)):
     with database_operation(db):
         try:
@@ -38,3 +39,6 @@ def merge_duplicates(body: MergeRequest, actor=Depends(require_admin), db: Sessi
             db.rollback()
             detail = str(exc) if isinstance(exc, MergeConflict) else 'Related data changed; refresh review before merging'
             raise HTTPException(409, detail) from None
+
+
+router.include_router(v1_router, prefix='/admin')

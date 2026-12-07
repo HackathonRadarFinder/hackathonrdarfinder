@@ -20,18 +20,18 @@ from app.services.announcement_review import review
 from app.services.institution_publication import public_institution_filters, public_source_url
 from app.services.private_college_directory import private_college_page
 
+v1_colleges_router = APIRouter()
+v1_ingestion_router = APIRouter()
 router = APIRouter(tags=['Institution discovery'])
 
 
-@router.get('/institutions/coverage')
+@v1_colleges_router.get('/coverage')
 def public_event_coverage(db: Session = Depends(get_db)):
     with database_operation(db):
         return verified_event_coverage(db)
 
 
-@router.get('/institutions/filters', include_in_schema=False)
-@router.get('/institutions/facets')
-@router.get('/colleges/facets')
+@v1_colleges_router.get('/facets')
 def institution_facets(state: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
                        db: Session = Depends(get_db)):
     """Public, bounded filter choices from the same published rows as /colleges."""
@@ -48,8 +48,7 @@ def institution_facets(state: Annotated[str | None, Query(min_length=1, max_leng
         return {'states': states, 'districts': districts}
 
 
-@router.get('/institutions')
-@router.get('/colleges')
+@v1_colleges_router.get('')
 def institutions(q: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
                  state: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
                  district: Annotated[str | None, Query(min_length=1, max_length=150)] = None,
@@ -117,7 +116,7 @@ def institution_page(db, filters, page, page_size, *, private=False):
             total=db.scalar(select(func.count()).select_from(Institution).where(*filters)), page=page, page_size=page_size)
 
 
-@router.get('/admin/discovery/institutions', dependencies=[Depends(require_admin)])
+@v1_ingestion_router.get('/institutions', dependencies=[Depends(require_admin)])
 def private_institutions(response: Response,
                          q: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
                          state: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
@@ -131,7 +130,7 @@ def private_institutions(response: Response,
         return private_college_page(db, q=q, state=state, district=district, page=page, page_size=page_size)
 
 
-@router.put('/admin/discovery/institutions')
+@v1_ingestion_router.put('/institutions')
 def directory_import(body: DirectoryImport, actor=Depends(require_source_manager), db: Session = Depends(get_db)):
     with database_operation(db):
         try:
@@ -145,13 +144,13 @@ def directory_import(body: DirectoryImport, actor=Depends(require_source_manager
         return result
 
 
-@router.get('/admin/discovery/coverage', dependencies=[Depends(require_source_manager)])
+@v1_ingestion_router.get('/coverage', dependencies=[Depends(require_source_manager)])
 def discovery_coverage(db: Session = Depends(get_db)):
     with database_operation(db):
         return coverage(db)
 
 
-@router.get('/admin/discovery/announcements', dependencies=[Depends(require_reviewer)])
+@v1_ingestion_router.get('/announcements', dependencies=[Depends(require_reviewer)])
 def announcements(status: Literal['pending', 'approved', 'rejected'] = 'pending',
                   page: Annotated[int, Query(ge=1, le=2147483647)] = 1,
                   db: Session = Depends(get_db)):
@@ -185,8 +184,14 @@ class ReviewDecision(BaseModel):
         return value
 
 
-@router.post('/admin/discovery/announcements/{candidate_id}/review')
+@v1_ingestion_router.post('/announcements/{candidate_id}/review')
 def review_announcement(candidate_id: uuid.UUID, body: ReviewDecision,
                         actor=Depends(require_reviewer), db: Session = Depends(get_db)):
     with database_operation(db):
         return review(db, candidate_id, body, actor)
+
+
+router.include_router(v1_colleges_router, prefix='/institutions')
+router.include_router(v1_colleges_router, prefix='/colleges')
+router.add_api_route('/institutions/filters', institution_facets, methods=['GET'], include_in_schema=False)
+router.include_router(v1_ingestion_router, prefix='/admin/discovery')
