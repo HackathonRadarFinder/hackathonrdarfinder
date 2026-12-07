@@ -16,6 +16,7 @@ from app.schemas.responses import DatabaseId, DataResponse, MessageResponse
 from app.services.database import database_operation
 from app.services.event_service import get_event, with_attribution
 
+v1_router = APIRouter()
 router = APIRouter(prefix="/account", tags=["Account"])
 
 SavedEntityType = Literal["jobs", "internships", "investors"]
@@ -34,7 +35,7 @@ class ProfileUpdate(BaseModel):
         return value
 
 
-@router.put('/profile', response_model=UserResponse)
+@v1_router.put('/profile', response_model=UserResponse)
 def update_profile(body: ProfileUpdate, user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     """Update the authenticated account's display name; identity and roles are immutable here."""
     with database_operation(db):
@@ -72,7 +73,7 @@ def _saved_entity_key(entity_type: SavedEntityType, entity_id: str) -> str:
     return f"saved_item:{entity_type}:{entity_id}"
 
 
-@router.get("/saved", response_model=DataResponse[list[EventResponse]])
+@v1_router.get("/saved", response_model=DataResponse[list[EventResponse]])
 def saved_events(user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     with database_operation(db):
         rows = db.scalars(select(Hackathon).join(SavedItem).where(
@@ -80,7 +81,7 @@ def saved_events(user=Depends(get_current_db_user), db: Session = Depends(get_db
         return {"message": "Saved events fetched", "data": with_attribution(db, rows)}
 
 
-@router.put("/saved/{event_id}", response_model=MessageResponse)
+@v1_router.put("/saved/{event_id}", response_model=MessageResponse)
 def save_event(event_id: DatabaseId, user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     event = get_event(db, event_id)
     with database_operation(db, "Event is already saved; refresh saved events"):
@@ -93,7 +94,7 @@ def save_event(event_id: DatabaseId, user=Depends(get_current_db_user), db: Sess
         return {"message": "Event saved"}
 
 
-@router.delete("/saved/{event_id}", response_model=MessageResponse)
+@v1_router.delete("/saved/{event_id}", response_model=MessageResponse)
 def unsave_event(event_id: DatabaseId, user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     with database_operation(db):
         db.execute(delete(SavedItem).where(SavedItem.user_id == user.id, SavedItem.hackathon_id == event_id))
@@ -101,7 +102,7 @@ def unsave_event(event_id: DatabaseId, user=Depends(get_current_db_user), db: Se
         return {"message": "Event removed from saved events"}
 
 
-@router.get("/saved/{entity_type}/items", response_model=DataResponse[list[str]])
+@v1_router.get("/saved/{entity_type}/items", response_model=DataResponse[list[str]])
 def saved_entity_items(entity_type: SavedEntityType, user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     """List this account's saved jobs, internships, or investors."""
     prefix = f"saved_item:{entity_type}:"
@@ -112,7 +113,7 @@ def saved_entity_items(entity_type: SavedEntityType, user=Depends(get_current_db
         return {"message": f"Saved {entity_type} fetched", "data": [key[len(prefix):] for key in rows]}
 
 
-@router.put("/saved/{entity_type}/items/{entity_id}", response_model=MessageResponse)
+@v1_router.put("/saved/{entity_type}/items/{entity_id}", response_model=MessageResponse)
 def save_entity_item(entity_type: SavedEntityType, entity_id: SavedEntityId,
                      user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     """Save a job, internship, or investor identifier for the authenticated account."""
@@ -125,7 +126,7 @@ def save_entity_item(entity_type: SavedEntityType, entity_id: SavedEntityId,
         return {"message": f"{entity_type[:-1].capitalize()} saved"}
 
 
-@router.delete("/saved/{entity_type}/items/{entity_id}", response_model=MessageResponse)
+@v1_router.delete("/saved/{entity_type}/items/{entity_id}", response_model=MessageResponse)
 def unsave_entity_item(entity_type: SavedEntityType, entity_id: SavedEntityId,
                        user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     """Remove a saved job, internship, or investor identifier from this account."""
@@ -136,7 +137,7 @@ def unsave_entity_item(entity_type: SavedEntityType, entity_id: SavedEntityId,
         return {"message": f"{entity_type[:-1].capitalize()} removed from saved items"}
 
 
-@router.get("/preferences", response_model=ReminderPreferences)
+@v1_router.get("/preferences", response_model=ReminderPreferences)
 def preferences(user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     with database_operation(db):
         values = dict(db.execute(select(Preference.key, Preference.value).where(
@@ -145,7 +146,7 @@ def preferences(user=Depends(get_current_db_user), db: Session = Depends(get_db)
                 for key, field in ReminderPreferences.model_fields.items()}
 
 
-@router.put("/preferences", response_model=ReminderPreferences)
+@v1_router.put("/preferences", response_model=ReminderPreferences)
 def update_preferences(body: ReminderPreferences, user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     with database_operation(db, "Preferences changed concurrently; reload and retry"):
         for key, value in body.model_dump().items():
@@ -158,7 +159,7 @@ def update_preferences(body: ReminderPreferences, user=Depends(get_current_db_us
         return body
 
 
-@router.get("/saved-search-alert-preferences", response_model=SavedSearchAlertPreferences)
+@v1_router.get("/saved-search-alert-preferences", response_model=SavedSearchAlertPreferences)
 def saved_search_alert_preferences(user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     """Return saved-search channel consent and the configured alert cadence."""
     with database_operation(db):
@@ -176,7 +177,7 @@ def saved_search_alert_preferences(user=Depends(get_current_db_user), db: Sessio
         return result
 
 
-@router.put("/saved-search-alert-preferences", response_model=SavedSearchAlertPreferences)
+@v1_router.put("/saved-search-alert-preferences", response_model=SavedSearchAlertPreferences)
 def update_saved_search_alert_preferences(body: SavedSearchAlertPreferences,
                                           user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     """Persist explicit channel opt-ins and the daily/weekly alert frequency."""
@@ -189,3 +190,6 @@ def update_saved_search_alert_preferences(body: SavedSearchAlertPreferences,
             row.value = ("true" if value else "false") if isinstance(value, bool) else value
         db.commit()
         return body
+
+
+router.include_router(v1_router)

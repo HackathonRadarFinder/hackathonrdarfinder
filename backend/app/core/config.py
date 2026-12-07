@@ -1,9 +1,21 @@
-
+import ipaddress
 from functools import lru_cache
 from typing import Literal
 
 from pydantic import EmailStr, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+@lru_cache(maxsize=32)
+def parse_trusted_proxy_networks(
+    raw: str,
+) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    networks = []
+    for item in raw.split(","):
+        token = item.strip()
+        if token:
+            networks.append(ipaddress.ip_network(token, strict=False))
+    return tuple(networks)
 
 
 class Settings(BaseSettings):
@@ -36,6 +48,24 @@ class Settings(BaseSettings):
 
     # API
     API_V1_PREFIX: str = "/api/v1"
+
+    # Rate Limiting (per-process sliding window)
+    RATE_LIMIT_ENABLED: bool = True
+    TRUSTED_PROXY_IPS: str = ""
+
+    @field_validator("TRUSTED_PROXY_IPS")
+    @classmethod
+    def validate_trusted_proxy_ips(cls, value):
+        parse_trusted_proxy_networks(value)
+        return value
+
+    RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, ge=1, le=3600)
+    RATE_LIMIT_PUBLIC_LIMIT: int = Field(default=120, ge=1, le=10000)
+    RATE_LIMIT_AUTH_ACCOUNT_LIMIT: int = Field(default=60, ge=1, le=10000)
+    RATE_LIMIT_LOGIN_LIMIT: int = Field(default=10, ge=1, le=1000)
+    RATE_LIMIT_REGISTER_LIMIT: int = Field(default=10, ge=1, le=1000)
+    RATE_LIMIT_PASSWORD_RESET_LIMIT: int = Field(default=5, ge=1, le=1000)
+    RATE_LIMIT_ADMIN_LIMIT: int = Field(default=30, ge=1, le=1000)
 
     # Logging
     LOG_LEVEL: str = "INFO"
