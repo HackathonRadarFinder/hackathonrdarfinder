@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { Bookmark, BrainCircuit, ExternalLink, Moon, Sun } from 'lucide-react';
+import { Bookmark, BrainCircuit, BriefcaseBusiness, CalendarCheck, Clock, ExternalLink, GraduationCap, Moon, RefreshCw, Sun } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { api, safeEventUrl } from './services/apiClient';
+import { matchCareerRecommendations, normalizeBackendRecommendations } from './utils/recommendations';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import ForgotPassword from './pages/auth/ForgotPassword';
@@ -170,6 +171,152 @@ export function EventCard({ event, saved, toggle, organization }) {
   </article>;
 }
 
+function AnalyticsSummaryCards({ data, compact = false }) {
+  const jobsAvailable = data.active_jobs_14d?.status === 'available' && typeof data.active_jobs_14d.value === 'number';
+  const freshnessAvailable = data.freshness?.status === 'available';
+  const HeadingTag = compact ? 'h3' : 'h2';
+  const cards = [
+    {
+      key: 'hackathons',
+      label: 'Verified hackathons',
+      value: data.hackathons_total.toLocaleString(),
+      detail: `${data.hackathons_live.toLocaleString()} live · ${data.hackathons_upcoming.toLocaleString()} upcoming`,
+      Icon: CalendarCheck,
+    },
+    {
+      key: 'jobs',
+      label: 'Active 14-day jobs',
+      value: jobsAvailable ? data.active_jobs_14d.value.toLocaleString() : 'Unknown',
+      detail: jobsAvailable ? 'Published within 14-day window' : (data.active_jobs_14d?.reason || 'Jobs metric unavailable'),
+      Icon: BriefcaseBusiness,
+    },
+    {
+      key: 'colleges',
+      label: 'Indexed AISHE colleges',
+      value: data.indexed_colleges.toLocaleString(),
+      detail: compact ? <Link to="/universities">Browse directory →</Link> : 'Institutions in directory',
+      Icon: GraduationCap,
+    },
+    {
+      key: 'freshness',
+      label: 'Collection freshness',
+      value: freshnessAvailable ? `${data.freshness.hackathons_collected_last_24h.toLocaleString()} in 24h` : 'No collection data',
+      detail: freshnessAvailable
+        ? `${data.freshness.hackathons_collected_last_7d.toLocaleString()} in 7d · Latest: ${date(data.freshness.latest_hackathon_collected_at)}`
+        : 'No collection runs recorded yet',
+      Icon: Clock,
+    },
+  ];
+
+  return (
+    <div className="analytics-grid">
+      {cards.map(({ key, label, value, detail, Icon }) => (
+        <article className="analytics-card" key={key}>
+          <div className="analytics-card-header">
+            <HeadingTag className="analytics-card-label">{label}</HeadingTag>
+            <Icon size={18} aria-hidden="true" />
+          </div>
+          <p className="analytics-card-value">{value}</p>
+          <p className="analytics-card-meta">{detail}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function PlatformAnalytics() {
+  const resource = useResource(api.analytics);
+  const data = resource.data;
+  const ingestAreas = data?.freshness?.ingest_runs_status === 'available' && data?.freshness?.last_successful_ingest_by_area
+    ? Object.entries(data.freshness.last_successful_ingest_by_area)
+    : [];
+  const categoryEntries = data?.hackathons_by_category_status === 'available' && data?.hackathons_by_category
+    ? Object.entries(data.hackathons_by_category)
+    : [];
+
+  return (
+    <section aria-label="Public platform analytics">
+      <div className="analytics-page-header">
+        <div>
+          <span className="platform-eyebrow">PLATFORM TRANSPARENCY</span>
+          <h1>Public platform analytics</h1>
+          <p className="platform-muted">Public aggregate counts across verified hackathons, active 14-day jobs, indexed AISHE colleges, and collection freshness. Missing or unmigrated metrics are shown as unknown.</p>
+        </div>
+        <button type="button" className="analytics-refresh-btn" onClick={resource.retry} disabled={resource.loading}>
+          <RefreshCw size={16} aria-hidden="true" /> Refresh
+        </button>
+      </div>
+      <Feedback resource={resource} />
+      {data && (
+        <>
+          <AnalyticsSummaryCards data={data} />
+          <div className="analytics-details-grid">
+            <article className="platform-card">
+              <h2>Freshness statistics</h2>
+              <dl>
+                <div>
+                  <dt>Latest hackathon collected</dt>
+                  <dd>{data.freshness.latest_hackathon_collected_at ? date(data.freshness.latest_hackathon_collected_at) : 'No collection data'}</dd>
+                </div>
+                <div>
+                  <dt>Collected (last 24h)</dt>
+                  <dd>{data.freshness.hackathons_collected_last_24h.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Collected (last 7d)</dt>
+                  <dd>{data.freshness.hackathons_collected_last_7d.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Freshness status</dt>
+                  <dd>{data.freshness.status === 'available' ? 'Available' : 'No collection data'}</dd>
+                </div>
+              </dl>
+              <h3>Last successful ingest by area</h3>
+              {ingestAreas.length > 0 ? (
+                <ul className="analytics-list">
+                  {ingestAreas.map(([area, when]) => (
+                    <li key={area}>
+                      <span>{area}</span>
+                      <span>{date(when)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="platform-muted">
+                  {data.freshness.ingest_runs_status === 'no_successful_runs'
+                    ? 'No successful ingest runs recorded yet.'
+                    : 'Ingest run history unavailable until ingest_runs migration is applied.'}
+                </p>
+              )}
+            </article>
+
+            <article className="platform-card">
+              <h2>Live hackathons by category</h2>
+              {data.hackathons_by_category_status === 'available' ? (
+                categoryEntries.length > 0 ? (
+                  <ul className="analytics-list">
+                    {categoryEntries.map(([category, count]) => (
+                      <li key={category}>
+                        <span className="analytics-category-name">{category}</span>
+                        <strong>{count.toLocaleString()}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="platform-muted">No live hackathons recorded yet.</p>
+                )
+              ) : (
+                <p className="platform-muted">Category breakdown unavailable until category migration is applied.</p>
+              )}
+            </article>
+          </div>
+          <p className="platform-muted">Summary generated at: {date(data.generated_at)}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Explore({ saved, toggle }) {
   const [filters, setFilters] = useState({ q: '', location: '', mode: '', organizationId: '', state: '', institutionId: new URLSearchParams(window.location.search).get('institutionId') || '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', category: '', lifecycle: '', technologyTags: [], sort: 'id', pageSize: 12 });
   const [draft, setDraft] = useState(filters);
@@ -177,6 +324,7 @@ function Explore({ saved, toggle }) {
   const [technologyTagSearch, setTechnologyTagSearch] = useState('');
   const [technologyTagOpen, setTechnologyTagOpen] = useState(false);
   const [page, setPage] = useState(1);
+  const analytics = useResource(api.analytics);
   const organizations = useResource(api.organizations);
   const resource = useResource(useCallback(signal => api.events({ ...filters, page }, signal), [filters, page]));
   const institutions = useResource(useCallback(signal => api.institutions(draft.state, collegeSearch, signal), [draft.state, collegeSearch]));
@@ -196,6 +344,23 @@ function Explore({ saved, toggle }) {
     ))
   ) || [];
   return <><section className="platform-hero"><span className="platform-eyebrow">HACKATHON RADAR</span><h1>Find your next<br /><em>building opportunity.</em></h1><p>Explore events from the backend catalog. Clear filters, real dates, and a place to keep your next idea.</p></section>
+    <section className="analytics-strip" aria-label="Platform analytics summary">
+      <div className="analytics-strip-header">
+        <div>
+          <h2>Platform pulse</h2>
+          <p className="platform-muted">Public catalog totals and collection freshness. Missing metrics remain unknown.</p>
+        </div>
+        <Link className="platform-action" to="/analytics">View full analytics →</Link>
+      </div>
+      {analytics.loading && <p role="status">Loading platform analytics…</p>}
+      {analytics.error && (
+        <div role="alert" className="analytics-inline-error">
+          <span>Platform analytics are currently unavailable: {analytics.error.message}</span>
+          <button type="button" onClick={analytics.retry}>Retry</button>
+        </div>
+      )}
+      {analytics.data && <AnalyticsSummaryCards data={analytics.data} compact />}
+    </section>
     <div className="platform-explore"><aside className="platform-filter"><h2>Explore events</h2>
       <form onSubmit={event => { event.preventDefault(); setPage(1); setFilters({ ...draft }); }}>
         <label>Search<input value={draft.q} maxLength={255} placeholder="Title or description" onChange={event => setDraft({ ...draft, q: event.target.value })} /></label>
@@ -446,25 +611,137 @@ function ProfileEditor() {
   return <form onSubmit={submit} aria-label="Account profile"><label>Display name<input value={name} required minLength={1} maxLength={100} onChange={event => setName(event.target.value)} /></label><button disabled={busy || !name.trim()}>{busy ? 'Saving name...' : 'Update display name'}</button>{message && <p role="status">{message}</p>}</form>;
 }
 
+function CareerRecommendationCard({ item }) {
+  const isInternship = item.entityType === 'internship';
+  return (
+    <article className="platform-card">
+      <div className="rec-card-badges">
+        <span className={`rec-entity-badge rec-entity-${item.entityType}`}>
+          {isInternship ? 'Internship' : 'Job'}
+        </span>
+        {item.isFresh && <span className="rec-fresh-badge">Within 14 days</span>}
+      </div>
+      <h3>{item.title}</h3>
+      <p className="rec-employer">{item.employer}</p>
+      <dl>
+        <div><dt>Location</dt><dd>{item.location}</dd></div>
+        <div><dt>Work mode</dt><dd>{item.mode}</dd></div>
+        <div><dt>Compensation</dt><dd>{item.compensation}</dd></div>
+        <div><dt>Source</dt><dd>{item.source}</dd></div>
+      </dl>
+      {item.reasons.length > 0 && <p>{item.reasons.join(' · ')}</p>}
+      <small>Posted: {date(item.postedAt, true)}</small>
+      <div className="rec-card-actions">
+        {item.applyUrl
+          ? <a className="platform-action" href={item.applyUrl} target="_blank" rel="noopener noreferrer">Apply externally <ExternalLink size={15} /></a>
+          : <span className="platform-muted">External link unavailable</span>}
+        <Link className="platform-action" to={isInternship ? '/internships' : '/jobs'}>
+          Browse {isInternship ? 'internships' : 'jobs'} →
+        </Link>
+      </div>
+    </article>
+  );
+}
+
 function Personalization() {
   const { user } = useAuth();
   const resource = useResource(useCallback(signal => api.request('/account/discovery-preferences', { signal }), []));
   const recommendations = useResource(useCallback(signal => api.request('/account/recommendations', { signal }), []));
+  const careerCatalog = useResource(useCallback(async signal => {
+    const [jobsResult, internshipsResult] = await Promise.allSettled([
+      api.jobs({ page: 1, pageSize: 24 }, signal),
+      api.internships({ page: 1, pageSize: 24 }, signal),
+    ]);
+    return {
+      jobs: jobsResult.status === 'fulfilled' ? jobsResult.value.data : null,
+      jobsError: jobsResult.status === 'rejected' ? (jobsResult.reason?.message || 'Jobs catalog unavailable.') : null,
+      internships: internshipsResult.status === 'fulfilled' ? internshipsResult.value.data : null,
+      internshipsError: internshipsResult.status === 'rejected' ? (internshipsResult.reason?.message || 'Internships catalog unavailable.') : null,
+    };
+  }, []));
   const [draft, setDraft] = useState(null);
+  const [savedPreferences, setSavedPreferences] = useState(null);
+  const [recFilter, setRecFilter] = useState('all');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const values = draft || resource.data;
+  const activePreferences = savedPreferences || resource.data || values || {};
+
   async function submit(event) {
     event.preventDefault(); setBusy(true); setMessage('');
-    try { await api.request('/account/discovery-preferences', { method: 'PUT', body: values }); setMessage('Discovery preferences saved.'); recommendations.retry(); }
+    try {
+      const updated = await api.request('/account/discovery-preferences', { method: 'PUT', body: values });
+      setSavedPreferences(updated);
+      setDraft(updated);
+      setMessage('Discovery preferences saved.');
+      recommendations.retry();
+      careerCatalog.retry();
+    }
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <section aria-label="Personalization"><h2>Your account and interests</h2><ProfileEditor /><p>{user?.name} ? {user?.email}</p><Feedback resource={resource} />
+
+  const backendRecs = normalizeBackendRecommendations(recommendations.data);
+  const clientJobs = matchCareerRecommendations(careerCatalog.data?.jobs || [], activePreferences, 'job');
+  const clientInternships = matchCareerRecommendations(careerCatalog.data?.internships || [], activePreferences, 'internship');
+  const recommendedJobs = [...backendRecs.jobs, ...clientJobs.filter(item => !backendRecs.jobs.some(existing => existing.id === item.id))];
+  const recommendedInternships = [...backendRecs.internships, ...clientInternships.filter(item => !backendRecs.internships.some(existing => existing.id === item.id))];
+  const recommendedHackathons = backendRecs.hackathons;
+
+  const showHackathons = recFilter === 'all' || recFilter === 'hackathons';
+  const showJobs = recFilter === 'all' || recFilter === 'jobs';
+  const showInternships = recFilter === 'all' || recFilter === 'internships';
+  const visibleCount = (showHackathons ? recommendedHackathons.length : 0)
+    + (showJobs ? recommendedJobs.length : 0)
+    + (showInternships ? recommendedInternships.length : 0);
+  const totalCount = recommendedHackathons.length + recommendedJobs.length + recommendedInternships.length;
+
+  return <section aria-label="Personalization"><h2>Your account and interests</h2><ProfileEditor /><p>{user?.name} · {user?.email}</p><Feedback resource={resource} />
     {values && <form onSubmit={submit}>{Object.entries({preferred_location:'Preferred city or location',preferred_mode:'Preferred mode',interests:'Interests (comma separated)'}).map(([key,label]) => <label key={key}>{label}<input value={values[key]} maxLength={key === 'interests' ? 255 : key === 'preferred_mode' ? 50 : 100} onChange={event => setDraft({...values,[key]:event.target.value})} /></label>)}<label><input type="checkbox" checked={values.in_app_reminders} onChange={event => setDraft({...values,in_app_reminders:event.target.checked})} />In-app saved-event reminders</label><button disabled={busy}>Save discovery preferences</button></form>}
-    {message && <p role="status">{message}</p>}<h2>Recommended for you</h2><p>Matches use stated preferences and saved events. Relevance scores are rules, not prediction probabilities.</p><Feedback resource={recommendations} />
-    {recommendations.data?.data.length === 0 && <p>No matching upcoming events yet. Add interests or save events to improve matching.</p>}
-    {recommendations.data?.data.map(({event,reasons}) => <article className="platform-card" key={event.id}><h3><Link to={`/event/${event.id}`}>{event.title}</Link></h3><p>{reasons.join(' ? ')}</p></article>)}
+    {message && <p role="status">{message}</p>}
+    <h2>Recommended for you</h2>
+    <p>Matches use stated preferences and saved events across hackathons, jobs, and internships. Relevance scores are rules, not prediction probabilities.</p>
+    <div className="rec-filter-bar" role="group" aria-label="Filter recommendations by category">
+      {[
+        { key: 'all', label: 'All', count: totalCount },
+        { key: 'hackathons', label: 'Hackathons', count: recommendedHackathons.length },
+        { key: 'jobs', label: 'Jobs', count: recommendedJobs.length },
+        { key: 'internships', label: 'Internships', count: recommendedInternships.length },
+      ].map(tab => (
+        <button
+          key={tab.key}
+          type="button"
+          className={`rec-filter-btn ${recFilter === tab.key ? 'active' : ''}`}
+          aria-pressed={recFilter === tab.key}
+          onClick={() => setRecFilter(tab.key)}
+        >
+          {tab.label} <span className="platform-tab-badge">{tab.count}</span>
+        </button>
+      ))}
+    </div>
+    <Feedback resource={recommendations} />
+    {careerCatalog.loading && <p role="status">Checking matching jobs and internships…</p>}
+    {(careerCatalog.data?.jobsError || careerCatalog.data?.internshipsError) && !backendRecs.jobs.length && !backendRecs.internships.length && (
+      <p className="platform-muted">Recommended jobs and internships are currently unavailable until the career listings API responds.</p>
+    )}
+    {!recommendations.loading && !careerCatalog.loading && visibleCount === 0 && (
+      <p>No matching recommendations yet. Add interests, preferred location, preferred mode, or save events to improve matching.</p>
+    )}
+    <div className="platform-grid">
+      {showHackathons && recommendedHackathons.map(({ event, reasons }) => (
+        <article className="platform-card" key={`hackathon-${event.id}`}>
+          <div className="rec-card-badges">
+            <span className="rec-entity-badge rec-entity-hackathon">Hackathon</span>
+            {event.mode && <span className="rec-meta-badge">{event.mode}</span>}
+          </div>
+          <h3><Link to={`/event/${event.id}`}>{event.title}</Link></h3>
+          <p className="platform-muted">{event.location || 'Location not provided'} · Starts: {date(event.start_date, event.description?.includes('Date precision: day'))}</p>
+          <p>{reasons.join(' · ')}</p>
+        </article>
+      ))}
+      {showJobs && recommendedJobs.map(item => <CareerRecommendationCard key={`job-${item.id}`} item={item} />)}
+      {showInternships && recommendedInternships.map(item => <CareerRecommendationCard key={`internship-${item.id}`} item={item} />)}
+    </div>
   </section>;
 }
 
@@ -582,6 +859,7 @@ export default function LivePlatform() {
         <NavLink to="/universities">Universities</NavLink>
         <NavLink to="/jobs">Jobs</NavLink>
         <NavLink to="/internships">Internships</NavLink>
+        <NavLink to="/analytics">Analytics</NavLink>
         <NavLink to="/saved">Saved events</NavLink>
         <NavLink to="/predictions">Predictions</NavLink>
         <NavLink to="/notifications">Preferences</NavLink>
@@ -590,6 +868,6 @@ export default function LivePlatform() {
       <div className="platform-session"><button aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}</div>
     </header><main id="platform-content" tabIndex={-1}><div className="platform-container">{authError && <p role="alert">{authError}</p>}{bookmarkError && <p role="alert">{bookmarkError}</p>}
 <Routes><Route path="/" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/home" element={<Navigate replace to="/" />} /><Route path="/demo/*" element={<Navigate replace to="/explore" />} /><Route path="/explore" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/event/:id" element={<EventDetails saved={saved} toggle={toggle} />} /><Route path="/universities" element={<InstitutionDirectory />} /><Route path="/jobs" element={<JobsPortal type="jobs" />} />
-      <Route path="/internships" element={<JobsPortal type="internships" />} /> <Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} /><Route path="/login" element={<Login />} /><Route path="/register" element={<Register />} /><Route path="/forgot-password" element={<ForgotPassword />} /><Route path="/admin/*" element={<Admin />} /><Route path="/notifications" element={<Preferences key={user?.id || "guest"} />} /><Route path="/predictions" element={<Predictions />} /><Route path="*" element={<section><h1>Page not found</h1><Link to="/">Return to events</Link></section>} /></Routes>
+      <Route path="/internships" element={<JobsPortal type="internships" />} /> <Route path="/analytics" element={<PlatformAnalytics />} /> <Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} /><Route path="/login" element={<Login />} /><Route path="/register" element={<Register />} /><Route path="/forgot-password" element={<ForgotPassword />} /><Route path="/admin/*" element={<Admin />} /><Route path="/notifications" element={<Preferences key={user?.id || "guest"} />} /><Route path="/predictions" element={<Predictions />} /><Route path="*" element={<section><h1>Page not found</h1><Link to="/">Return to events</Link></section>} /></Routes>
     </div></main><footer className="platform-footer">Hackathon Radar · Backend catalog and saved events.</footer></div>;
 }

@@ -198,6 +198,13 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
     updatePreferences(body) { return request('/account/preferences', { method: 'PUT', body }); },
     async predictions(signal) { return (await request('/predictions/catalog', { signal, authenticated: false })).data; },
     async predictionReadiness(signal) { return (await request('/predictions/readiness', { signal, authenticated: false })).data; },
+    async analytics(signal) {
+      const result = await request('/analytics/summary', { signal, authenticated: false });
+      if (!result || typeof result.hackathons_total !== 'number' || !result.freshness || typeof result.freshness !== 'object') {
+        throw new Error('Invalid analytics summary response.');
+      }
+      return result;
+    },
     async admin(signal) {
       const [stats, users, organizations] = await Promise.all([
         request('/admin/stats', { signal }), request('/admin/users', { signal }), request('/admin/organizations', { signal }),
