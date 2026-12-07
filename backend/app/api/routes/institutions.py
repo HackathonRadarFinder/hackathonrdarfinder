@@ -11,6 +11,7 @@ from app.api.deps import require_admin, require_source_manager, require_reviewer
 from app.core.database import get_db
 from app.models.core import AuditLog
 from app.models.institution import Institution, Announcement
+from app.models.hackathon import Hackathon
 from app.schemas.event import EventCreate
 from app.schemas.institution import DirectoryImport
 from app.services.database import database_operation
@@ -52,16 +53,30 @@ def institution_facets(state: Annotated[str | None, Query(min_length=1, max_leng
 def institutions(q: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
                  state: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
                  district: Annotated[str | None, Query(min_length=1, max_length=150)] = None,
+                 university: Annotated[str | None, Query(min_length=1, max_length=255)] = None,
+                 institution_type: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+                 country: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+                 external_id: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
                  page: Annotated[int, Query(ge=1, le=2147483647)] = 1,
                  page_size: Annotated[int, Query(ge=1, le=100)] = 100,
                  db: Session = Depends(get_db)):
     filters = list(public_institution_filters())
+
     if state:
         filters.append(func.lower(Institution.state) == state.lower())
     if district:
         filters.append(func.lower(Institution.district) == district.lower())
+    if university:
+        filters.append(func.lower(Institution.university) == university.lower())
+    if institution_type:
+        filters.append(func.lower(Institution.category) == institution_type.lower())
+    if country:
+        filters.append(func.lower(Institution.country) == country.lower())
+    if external_id:
+        filters.append(Institution.external_id == external_id)
     if q:
         filters.append(Institution.name.icontains(q, autoescape=True))
+
     return institution_page(db, filters, page, page_size)
 
 
@@ -71,7 +86,29 @@ def institution_page(db, filters, page, page_size, *, private=False):
             .offset((page - 1) * page_size).limit(page_size)).all()
         data = [dict(id=row.id, identifier=row.identifier, name=row.name, state=row.state,
             district=row.district, city=row.city, category=row.category, website=row.website,
-            last_verified_at=row.last_verified_at, source_url=public_source_url(row.provenance)) for row in rows]
+            university=row.university,
+            country=row.country,
+            external_id=row.external_id,
+            last_verified_at=row.last_verified_at,
+            source_url=public_source_url(row.provenance), hackathons=[]) for row in rows]
+        institution_ids = [row.id for row in rows]
+        data_by_id = {item['id']: item for item in data}
+        linked = db.execute(
+            select(Hackathon, Hackathon.institution_id).join(
+                Announcement,
+                (Announcement.hackathon_id == Hackathon.id) &
+                (Announcement.institution_id == Hackathon.institution_id)
+            ).join(
+                Institution, Institution.id == Hackathon.institution_id
+            ).where(
+                Announcement.status == 'approved',
+                Hackathon.institution_id.in_(institution_ids),
+                *public_institution_filters()
+            ).distinct()
+        ).all()
+
+        for hackathon, institution_id in linked:
+            data_by_id[institution_id]['hackathons'].append({'id': hackathon.id, 'title': hackathon.title})
         if private:
             for item, row in zip(data, rows):
                 item['permission_status'] = row.permission_status

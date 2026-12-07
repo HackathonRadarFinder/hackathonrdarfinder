@@ -8,7 +8,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = 'b1c2d3e4f5a6'
-down_revision = 'a2b3c4d5e6f7'
+down_revision = 'c57a15f4db0b'
 branch_labels = depends_on = None
 
 # ======================================================================
@@ -277,10 +277,9 @@ def _downgrade_platform():
 
 
 # ======================================================================
-# institutions: university + state/district indexes (AISHE import, NFR-06)
+# institutions: state/district indexes (AISHE import, NFR-06)
 # ======================================================================
 def _upgrade_directory():
-    op.add_column('institutions', sa.Column('university', sa.String(255)))
     op.create_index('ix_institutions_district', 'institutions', ['district'])
     op.create_index('ix_institutions_state_district', 'institutions', ['state', 'district'])
 
@@ -288,8 +287,6 @@ def _upgrade_directory():
 def _downgrade_directory():
     op.drop_index('ix_institutions_state_district', table_name='institutions')
     op.drop_index('ix_institutions_district', table_name='institutions')
-    with op.batch_alter_table('institutions') as batch:
-        batch.drop_column('university')
 
 
 def upgrade():

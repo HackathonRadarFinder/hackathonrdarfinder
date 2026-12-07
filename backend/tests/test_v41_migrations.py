@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 BACKEND = Path(__file__).resolve().parents[1]
-OLD_HEAD = 'a2b3c4d5e6f7'  # develop's head (INT-02 investor directory) before the v4.1 migration
+OLD_HEAD = 'c57a15f4db0b'  # develop's head (INT-02 investor directory) before the v4.1 migration
 FIRST_V41 = 'b1c2d3e4f5a6'
 NEW_TABLES = {'employers', 'jobs', 'source_evidence', 'entity_aliases', 'entity_alias_sources', 'entity_claims',
               'contacts', 'ingest_runs', 'alerts'}  # investors, funds, startups and investments already exist (INT-02)
@@ -101,7 +101,7 @@ def test_upgrade_downgrade_upgrade_keeps_existing_rows(url):
             assert columns.isdisjoint({col['name'] for col in inspect(c).get_columns(table)})
         assert [tuple(r) for r in c.execute(text('SELECT id, name FROM investors'))] == [(1, 'Existing Investor')]
         assert c.execute(text('SELECT stage FROM investments')).scalar() == 'Seed'
-        assert 'university' not in {col['name'] for col in inspect(c).get_columns('institutions')}
+        assert 'university' in {col['name'] for col in inspect(c).get_columns('institutions')}
     engine.dispose()
     migrate(url, 'upgrade', 'head')
 
@@ -112,7 +112,7 @@ def test_downgrade_minus_one_undoes_the_whole_v41_migration(url):
     engine = engine_for(url)
     with engine.connect() as c:
         assert NEW_TABLES.isdisjoint(inspect(c).get_table_names())
-        assert 'university' not in {col['name'] for col in inspect(c).get_columns('institutions')}
+        assert 'university' in {col['name'] for col in inspect(c).get_columns('institutions')}
     engine.dispose()
     migrate(url, 'upgrade', '+1')
 
