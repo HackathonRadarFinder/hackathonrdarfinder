@@ -180,7 +180,7 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       }
       return result;
     },
-        async institutions(state, search, signal, page = 1, pageSize = 100, district = '', university = '', type = '') { const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) }); if (state) params.set('state', state); if (district) params.set('district', district); if (university) params.set('university', university); if (type) params.set('type', type); if (search?.trim()) params.set('q', search.trim()); return request(`/institutions?${params}`, { signal, authenticated: false }); }, 
+        async institutions(state, search, signal, page = 1, pageSize = 100, district = '', university = '', type = '') { const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) }); if (state) params.set('state', state); if (district) params.set('district', district); if (university) params.set('university', university); if (type) params.set('type', type); if (search?.trim()) params.set('q', search.trim()); return request(`/institutions?${params}`, { signal, authenticated: false }); },
     async institutionFilters(state, signal) { const params = new URLSearchParams(); if (state) params.set('state', state); return request(`/institutions/facets?${params}`, { signal, authenticated: false }); },
     async discoveryCoverage(signal) { return request('/admin/discovery/coverage', { signal }); },
     async discoveryRuns(signal) { return (await request('/admin/discovery/runs', { signal })).data; },

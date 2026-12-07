@@ -44,7 +44,7 @@ def import_directory(db, body):
                 if source.config.get('institution_id') == row.id:
                     source.enabled = False
             row.permission_status = 'awaiting_permission'
-        for key in ('name', 'state', 'district', 'city', 'category', 'website', 'event_urls'):
+        for key in ('name', 'state', 'district', 'city', 'category', 'university', 'country', 'external_id', 'website', 'event_urls'):
             setattr(row, key, getattr(item, key))
         row.website_verified_at = item.website_verified_at.astimezone(timezone.utc).replace(tzinfo=None) if item.website_verified_at else None
         row.last_verified_at = verified
@@ -102,6 +102,6 @@ def verified_event_coverage(db):
         Announcement.status == 'approved', Hackathon.institution_id.is_not(None),
         *public_institution_filters())
     upcoming = linked.where(func.coalesce(Hackathon.end_date, Hackathon.start_date) >= datetime.now(timezone.utc).replace(tzinfo=None))
-    return dict(total_universities=db.scalar(select(func.count()).select_from(Institution).where(*public_institution_filters())),
+    return dict(total_universities=db.scalar(select(func.count()).select_from(Institution).where(*public_institution_filters(),func.lower(Institution.category) == 'university')),
         universities_with_verified_hackathons=db.scalar(select(func.count()).select_from(linked.distinct().subquery())),
         universities_with_upcoming_verified_hackathons=db.scalar(select(func.count()).select_from(upcoming.distinct().subquery())))

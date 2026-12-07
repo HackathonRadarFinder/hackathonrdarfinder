@@ -27,11 +27,14 @@ def public_https(value):
 class DirectoryRecord(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     identifier: str = Field(min_length=3, max_length=120, pattern=r'^(AISHE|UGC|OFFICIAL):[A-Za-z0-9_.-]+$')
+    external_id: str | None = Field(default=None, min_length=1, max_length=120)
     name: str = Field(min_length=1, max_length=255)
     state: str = Field(min_length=1, max_length=100)
     district: str | None = Field(default=None, max_length=150)
     city: str | None = Field(default=None, max_length=150)
     category: str = Field(min_length=1, max_length=100)
+    university: str | None = Field(default=None, max_length=255)
+    country: str = Field(default='India', min_length=1, max_length=100)
     website: str | None = Field(default=None, max_length=500)
     website_evidence_url: str | None = Field(default=None, max_length=500)
     website_verified_at: datetime | None = None
@@ -52,6 +55,8 @@ class DirectoryRecord(BaseModel):
 
     @model_validator(mode='after')
     def evidence(self):
+        if self.country.strip().lower() != 'india' and not self.external_id:
+            raise ValueError('Non-India institutions require an external identifier')
         if self.website and not (self.website_evidence_url and self.website_verified_at):
             raise ValueError('Website requires official evidence and verification date')
         if self.event_urls and not self.website:
