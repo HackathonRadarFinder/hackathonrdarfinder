@@ -1,3 +1,5 @@
+from importlib import import_module
+
 from fastapi import APIRouter
 
 from app.api.routes import (
@@ -21,6 +23,21 @@ from app.api.routes import (
 from app.schemas.responses import ERROR_RESPONSES
 
 
+def _optional_v1_router(module_name: str) -> APIRouter:
+    module_path = f"app.api.routes.{module_name}"
+    try:
+        module = import_module(module_path)
+    except ModuleNotFoundError as exc:
+        if exc.name != module_path:
+            raise
+        return APIRouter()
+
+    router = getattr(module, "v1_router", None)
+    if not isinstance(router, APIRouter):
+        raise TypeError(f"{module_path} must export an APIRouter named v1_router")
+    return router
+
+
 api_router = APIRouter(responses=ERROR_RESPONSES)
 
 api_router.include_router(health.router, tags=["Health"])
@@ -41,3 +58,6 @@ api_router.include_router(duplicate_review.v1_router, prefix="/admin", tags=["Du
 api_router.include_router(dataset_import.v1_ingestion_router, prefix="/admin/ingestion", tags=["Admin ingestion"])
 api_router.include_router(discovery.v1_ingestion_router, prefix="/admin/ingestion", tags=["Admin ingestion"])
 api_router.include_router(institutions.v1_ingestion_router, prefix="/admin/ingestion", tags=["Admin ingestion"])
+api_router.include_router(_optional_v1_router("jobs"), prefix="/jobs", tags=["Jobs"])
+api_router.include_router(_optional_v1_router("internships"), prefix="/internships", tags=["Internships"])
+api_router.include_router(_optional_v1_router("search"), prefix="/search", tags=["Search"])

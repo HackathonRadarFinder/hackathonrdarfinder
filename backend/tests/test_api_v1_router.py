@@ -7,6 +7,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 import app.models
+from app.api import router as versioned_api_router
 from app.core.database import Base, get_db
 from app.core.security import create_access_token
 from app.main import app
@@ -123,6 +124,23 @@ def test_versioned_resources_registered_in_openapi(resource):
     paths = response.json()["paths"]
     prefix = f"/api/v1/{resource}"
     assert any(path == prefix or path.startswith(prefix + "/") for path in paths)
+
+
+def test_optional_v1_router_is_empty_when_module_is_missing(monkeypatch):
+    def missing_module(name):
+        raise ModuleNotFoundError(f"No module named '{name}'", name=name)
+
+    monkeypatch.setattr(versioned_api_router, "import_module", missing_module)
+    assert versioned_api_router._optional_v1_router("jobs").routes == []
+
+
+def test_optional_v1_router_does_not_hide_nested_import_errors(monkeypatch):
+    def missing_dependency(_module_path):
+        raise ModuleNotFoundError("No module named 'jobs_dependency'", name="jobs_dependency")
+
+    monkeypatch.setattr(versioned_api_router, "import_module", missing_dependency)
+    with pytest.raises(ModuleNotFoundError, match="jobs_dependency"):
+        versioned_api_router._optional_v1_router("jobs")
 
 
 def test_versioned_operations_have_unique_swagger_tags():
