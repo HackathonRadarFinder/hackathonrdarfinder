@@ -3,7 +3,6 @@
 Refuses databases that are not explicitly named mvp_disposable_*. The caller
 must provide DATABASE_URL and SECRET_KEY. All synthetic rows are rolled back.
 """
-import os
 import re
 import sys
 from pathlib import Path
@@ -17,6 +16,19 @@ from alembic.config import Config
 from sqlalchemy import text
 
 from app.core.database import engine
+
+
+def explain_and_assert(connection, name: str, sql: str, expected_index: str) -> str:
+    rows = connection.execute(
+        text("EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) " + sql)
+    ).scalars().all()
+    plan = "\n".join(rows)
+    if "Seq Scan" in plan or expected_index not in plan:
+        raise AssertionError(
+            f"{name} did not use expected index {expected_index}:\n{plan}"
+        )
+    print(f"EXPLAIN ANALYZE [{name}] (expected {expected_index}):\n{plan}")
+    return plan
 
 
 def main() -> None:
@@ -33,7 +45,6 @@ def main() -> None:
     config = Config(str(BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND / "database" / "migrations"))
     command.upgrade(config, "head")
-    head = command.current(config, verbose=False)
     command.downgrade(config, "base")
     command.upgrade(config, "head")
     with engine.connect() as connection:
@@ -42,7 +53,6 @@ def main() -> None:
             raise AssertionError(f"Expected migration head d0e1f2a3b4c5, got {current}")
     print("MIGRATION ROUND-TRIP: upgrade head -> downgrade base -> upgrade head: PASS")
 
-    plans = {}
     with engine.connect() as connection:
         transaction = connection.begin()
         try:
@@ -59,40 +69,62 @@ def main() -> None:
                 FROM generate_series(1, 54522) AS n
             """))
             connection.execute(text("""
-                INSERT INTO hackathons (title, state, start_date, location, mode)
-                SELECT 'Synthetic Event ' || n,
-                       CASE WHEN n = 1 THEN 'Tamil Nadu' ELSE 'State ' || n END,
-                       CASE WHEN n = 1 THEN timestamp '2027-01-15 10:00:00'
-                            ELSE timestamp '2027-02-01 10:00:00' END,
-                       'Synthetic City', 'Online'
+                INSERT INTO hackathons
+                    (title, description, state, start_date, location, mode)
+                SELECT
+                    CASE WHEN n = 1 THEN 'qzxneedle unique title' ELSE 'Synthetic Event ' || n END,
+                    CASE WHEN n = 1 THEN 'qzxneedle unique description' ELSE 'Synthetic description ' || n END,
+                    CASE WHEN n = 1 THEN 'Tamil Nadu' ELSE 'State ' || (n % 50) END,
+                    timestamp '2027-01-01 10:00:00' + ((n % 31) * interval '1 day'),
+                    CASE WHEN n = 1 THEN 'qzxneedle unique location' ELSE 'Synthetic City ' || (n % 100) END,
+                    CASE WHEN n = 1 THEN 'qzxneedle' ELSE 'Online' END
                 FROM generate_series(1, 54522) AS n
             """))
             connection.execute(text("ANALYZE institutions"))
             connection.execute(text("ANALYZE hackathons"))
-            checks = {
-                "institution_country_state_district_category": """
-                    SELECT id FROM institutions
-                    WHERE lower(country)='india' AND lower(state)='tamil nadu'
-                      AND lower(district)='chennai' AND lower(category)='college'
+
+            explain_and_assert(
+                connection,
+                "institution_country_state_district_category",
+                """
+                SELECT id FROM institutions
+                WHERE lower(country)='india' AND lower(state)='tamil nadu'
+                  AND lower(district)='chennai' AND lower(category)='college'
                 """,
-                "hackathon_state_start_date": """
-                    SELECT id FROM hackathons
-                    WHERE lower(state)='tamil nadu'
-                      AND start_date >= timestamp '2027-01-15 00:00:00'
-                      AND start_date <= timestamp '2027-01-15 23:59:59.999999'
+                "ix_institutions_country_state_district_category",
+            )
+            explain_and_assert(
+                connection,
+                "hackathon_state_start_date_composite",
+                """
+                SELECT id FROM hackathons
+                WHERE lower(state)='state 17'
+                  AND start_date >= timestamp '2027-01-18 00:00:00'
+                  AND start_date < timestamp '2027-01-19 00:00:00'
                 """,
+                "ix_hackathons_state_start_date",
+            )
+
+            trigram_checks = {
+                "hackathon_title_trigram": ("title", "ix_hackathons_title_trgm"),
+                "hackathon_description_trigram": ("description", "ix_hackathons_description_trgm"),
+                "hackathon_location_trigram": ("location", "ix_hackathons_location_trgm"),
+                "hackathon_mode_trigram": ("mode", "ix_hackathons_mode_trgm"),
             }
-            for name, sql in checks.items():
-                rows = connection.execute(text("EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) " + sql)).scalars().all()
-                plan = "\n".join(rows)
-                if "Seq Scan" in plan or not re.search(r"(Index Scan|Bitmap Index Scan)", plan):
-                    raise AssertionError(f"{name} did not use an index:\n{plan}")
-                plans[name] = plan
-                print(f"EXPLAIN ANALYZE [{name}]:\n{plan}")
+            for label, (column, index_name) in trigram_checks.items():
+                # Column and index names are fixed constants above, never user input.
+                explain_and_assert(
+                    connection,
+                    label,
+                    f"SELECT id FROM hackathons WHERE {column} ILIKE '%qzxneedle%'",
+                    index_name,
+                )
         finally:
             transaction.rollback()
+
     print("SYNTHETIC DATA: 54,522 institutions + 54,522 events; transaction rolled back")
-    print("INDEX PLAN VERIFICATION: PASS")
+    print("COMPOSITE INDEX PLAN VERIFICATION: PASS")
+    print("ALL FOUR TRIGRAM GIN INDEX PLAN VERIFICATIONS: PASS")
     print("Disposable PostgreSQL 16 migration rollback and index latency verification: PASS")
 
 
