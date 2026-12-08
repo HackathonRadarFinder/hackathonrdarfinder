@@ -15,6 +15,8 @@ import './platform.css';
 import ProviderCredit from './components/ProviderCredit';
 import AdminWorkspace from './AdminWorkspace';
 import ReportIssueModal from './components/ReportIssueModal';
+import InvestorsDirectory from './pages/InvestorsDirectory';
+import InvestorDetails from './pages/InvestorDetails';
 
 function useResource(load) {
   const [state, setState] = useState({ key: null });
@@ -857,6 +859,7 @@ export default function LivePlatform() {
       <nav id="platform-navigation" className={mobileOpen ? 'open' : ''} aria-label="Main navigation">
         <NavLink to="/explore">Explore</NavLink>
         <NavLink to="/universities">Universities</NavLink>
+        <NavLink to="/investors">Investors</NavLink>
         <NavLink to="/jobs">Jobs</NavLink>
         <NavLink to="/internships">Internships</NavLink>
         <NavLink to="/analytics">Analytics</NavLink>
@@ -867,7 +870,7 @@ export default function LivePlatform() {
       </nav>
       <div className="platform-session"><button aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}</div>
     </header><main id="platform-content" tabIndex={-1}><div className="platform-container">{authError && <p role="alert">{authError}</p>}{bookmarkError && <p role="alert">{bookmarkError}</p>}
-<Routes><Route path="/" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/home" element={<Navigate replace to="/" />} /><Route path="/demo/*" element={<Navigate replace to="/explore" />} /><Route path="/explore" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/event/:id" element={<EventDetails saved={saved} toggle={toggle} />} /><Route path="/universities" element={<InstitutionDirectory />} /><Route path="/jobs" element={<JobsPortal type="jobs" />} />
+<Routes><Route path="/" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/home" element={<Navigate replace to="/" />} /><Route path="/demo/*" element={<Navigate replace to="/explore" />} /><Route path="/explore" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/event/:id" element={<EventDetails saved={saved} toggle={toggle} />} /><Route path="/universities" element={<InstitutionDirectory />} /><Route path="/investors" element={<InvestorsDirectory />} /><Route path="/investors/:id" element={<InvestorDetails />} /><Route path="/jobs" element={<JobsPortal type="jobs" />} />
       <Route path="/internships" element={<JobsPortal type="internships" />} /> <Route path="/analytics" element={<PlatformAnalytics />} /> <Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} /><Route path="/login" element={<Login />} /><Route path="/register" element={<Register />} /><Route path="/forgot-password" element={<ForgotPassword />} /><Route path="/admin/*" element={<Admin />} /><Route path="/notifications" element={<Preferences key={user?.id || "guest"} />} /><Route path="/predictions" element={<Predictions />} /><Route path="*" element={<section><h1>Page not found</h1><Link to="/">Return to events</Link></section>} /></Routes>
     </div></main><footer className="platform-footer">Hackathon Radar · Backend catalog and saved events.</footer></div>;
 }
