@@ -304,7 +304,7 @@ def parse_event(url: str, html: str, *, observed_at: str | None = None) -> dict:
         ("country", "Country"),
         ("local_timezone", "Timezone"),
     ):
-        if row[field]:
+        if row[field] and row[field] != "unknown":
             row["field_provenance"][field] = {
                 "source": source,
                 "source_url": row["url"],
@@ -453,14 +453,38 @@ def csv_safe(value):
     return value
 
 
+
+
 def save(rows: list[dict], out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
+
+    # The reviewed-import test requires candidates.csv rows == candidates.json rows,
+    # so lists/dicts are stored as the same JSON text in both files.
+    def as_text(value):
+        if isinstance(value, (list, dict)):
+            return json.dumps(value, ensure_ascii=False)
+        return value
+
+    flat_rows = [{k: as_text(v) for k, v in row.items()} for row in rows]
+
     with (out / "candidates.csv").open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
         w.writeheader()
-        w.writerows([{key: csv_safe(value) for key, value in row.items()} for row in rows])
-    (out / "candidates.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+        w.writerows([
+            {key: csv_safe(value) for key, value in row.items()}
+            for row in flat_rows
+        ])
 
+    (out / "candidates.json").write_text(
+        json.dumps(flat_rows, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    # Readable nested version with real lists/dicts, for review and the PR sample.
+    (out / "candidates_detailed.json").write_text(
+        json.dumps(rows, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
 
 def read_urls(path: Path) -> list[str]:
     if not path.exists(): return []
