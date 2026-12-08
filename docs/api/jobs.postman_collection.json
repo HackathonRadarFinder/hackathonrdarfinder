@@ -1,0 +1,263 @@
+{
+  "info": {
+    "name": "Hackathon Radar - Jobs & Internships",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Ingest listing (source_manager)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/admin/jobs",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "admin",
+            "jobs"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Graduate Software Engineer\",\n  \"employer\": \"Acme\",\n  \"job_type\": \"job\",\n  \"location\": \"Pune, India\",\n  \"country\": \"India\",\n  \"remote_mode\": \"hybrid\",\n  \"skills\": [\n    \"python\",\n    \"sql\"\n  ],\n  \"application_url\": \"https://careers.acme.example/1\",\n  \"source\": \"acme-careers\",\n  \"requisition_id\": \"G1\"\n}"
+        }
+      }
+    },
+    {
+      "name": "List jobs",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/jobs",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "jobs"
+          ],
+          "query": [
+            {
+              "key": "skills",
+              "value": "python,sql"
+            },
+            {
+              "key": "remote_mode",
+              "value": "hybrid"
+            },
+            {
+              "key": "location",
+              "value": "pune"
+            },
+            {
+              "key": "sort",
+              "value": "posted_desc"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('status is 200',()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List internships",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/internships",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "internships"
+          ],
+          "query": [
+            {
+              "key": "posted_within_days",
+              "value": "7"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('status is 200',()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Job detail",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/jobs/1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "jobs",
+            "1"
+          ],
+          "query": []
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('status is 200',()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Internship detail",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/internships/1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "internships",
+            "1"
+          ],
+          "query": []
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('status is 200',()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Jobs archive",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/jobs/archive",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "jobs",
+            "archive"
+          ],
+          "query": [
+            {
+              "key": "reason",
+              "value": "expired"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('status is 200',()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Internships archive",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/internships/archive",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "internships",
+            "archive"
+          ],
+          "query": []
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('status is 200',()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Close listing",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/admin/jobs/1/close",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "admin",
+            "jobs",
+            "1",
+            "close"
+          ]
+        }
+      }
+    }
+  ]
+}
