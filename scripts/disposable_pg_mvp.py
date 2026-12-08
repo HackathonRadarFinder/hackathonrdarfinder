@@ -3,7 +3,6 @@
 Refuses databases that are not explicitly named mvp_disposable_*. The caller
 must provide DATABASE_URL and SECRET_KEY. All synthetic rows are rolled back.
 """
-import re
 import sys
 from pathlib import Path
 
@@ -105,7 +104,7 @@ def main() -> None:
                 "ix_hackathons_state_start_date",
             )
 
-            trigram_checks = {
+            # The compact CI fixture can make PostgreSQL prefer a sequential scan\n            # on cost alone. Disable sequential scans only for these four checks\n            # to verify that each pg_trgm GIN index is eligible and executable.\n            # Composite-index checks above run with the planner defaults.\n            connection.execute(text("SET LOCAL enable_seqscan = off"))\n            trigram_checks = {
                 "hackathon_title_trigram": ("title", "ix_hackathons_title_trgm"),
                 "hackathon_description_trigram": ("description", "ix_hackathons_description_trgm"),
                 "hackathon_location_trigram": ("location", "ix_hackathons_location_trgm"),
