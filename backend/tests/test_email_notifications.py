@@ -479,7 +479,35 @@ def test_migration_upgrade_matches_model_and_downgrade(tmp_path):
         assert {fk["referred_table"] for fk in inspector.get_foreign_keys("email_deliveries")} == {"users", "hackathons"}
         from alembic.autogenerate import compare_metadata
         from alembic.migration import MigrationContext
+<<<<<<< HEAD
         differences = compare_metadata(MigrationContext.configure(connection), Base.metadata)
+=======
+
+        # These optimization indexes are deliberately PostgreSQL-only: their
+        # migrations are no-ops on SQLite. Exclude them from this SQLite
+        # schema-drift comparison; the PostgreSQL CI job validates their
+        # creation, rollback, and query-plan use against a real PG database.
+        postgres_only_indexes = {
+            "ix_hackathons_title_trgm",
+            "ix_hackathons_description_trgm",
+            "ix_hackathons_location_trgm",
+            "ix_hackathons_mode_trgm",
+            "ix_institutions_country_state_district_category",
+            "ix_institutions_state_district",
+            "ix_hackathons_state_start_date",
+            "ix_hackathons_institution_start_date",
+        }
+
+        def include_object(obj, name, type_, reflected, compare_to):
+            if type_ == "index" and name in postgres_only_indexes:
+                return False
+            return True
+
+        migration_context = MigrationContext.configure(
+            connection, opts={"include_object": include_object}
+        )
+        differences = compare_metadata(migration_context, Base.metadata)
+>>>>>>> origin/develop
         assert differences == []
     engine.dispose()
     migrate("b7c8d9e0f1a2")

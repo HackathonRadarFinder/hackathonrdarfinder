@@ -15,10 +15,19 @@ from app.services.database import database_operation
 from app.services.discovery_service import register_source
 from app.services.event_service import get_event
 
+<<<<<<< HEAD
 router = APIRouter(tags=['Discovery'])
 
 
 @router.get('/admin/discovery/sources', dependencies=[Depends(require_source_manager)])
+=======
+v1_ingestion_router = APIRouter()
+v1_event_discovery_router = APIRouter()
+router = APIRouter(tags=['Discovery'])
+
+
+@v1_ingestion_router.get('/sources', dependencies=[Depends(require_source_manager)])
+>>>>>>> origin/develop
 def sources(db: Session = Depends(get_db)):
     with database_operation(db):
         rows = db.scalars(select(DiscoverySource).order_by(DiscoverySource.key)).all()
@@ -27,7 +36,11 @@ def sources(db: Session = Depends(get_db)):
             'next_run_at': row.next_run_at} for row in rows]}
 
 
+<<<<<<< HEAD
 @router.put('/admin/discovery/sources')
+=======
+@v1_ingestion_router.put('/sources')
+>>>>>>> origin/develop
 def configure_source(body: SourcePolicy, actor=Depends(require_source_manager), db: Session = Depends(get_db)):
     with database_operation(db):
         try:
@@ -42,7 +55,11 @@ def configure_source(body: SourcePolicy, actor=Depends(require_source_manager), 
         return {'key': row.key, 'enabled': row.enabled, 'network_started': False}
 
 
+<<<<<<< HEAD
 @router.get('/admin/discovery/runs', dependencies=[Depends(require_source_manager)])
+=======
+@v1_ingestion_router.get('/runs', dependencies=[Depends(require_source_manager)])
+>>>>>>> origin/develop
 def runs(db: Session = Depends(get_db)):
     with database_operation(db):
         rows = db.execute(select(DiscoveryRun, DiscoverySource.key).join(DiscoverySource,
@@ -53,7 +70,11 @@ def runs(db: Session = Depends(get_db)):
             'error_code': row.error_code, 'metrics': row.metrics} for row, key in rows]}
 
 
+<<<<<<< HEAD
 @router.get('/events/{event_id}/discovery')
+=======
+@v1_event_discovery_router.get('/{event_id}/discovery')
+>>>>>>> origin/develop
 def event_discovery(event_id: DatabaseId, db: Session = Depends(get_db)):
     get_event(db, event_id)
     with database_operation(db):
@@ -68,3 +89,10 @@ def event_discovery(event_id: DatabaseId, db: Session = Depends(get_db)):
             'versions': [{'version': row.version_number, 'observed_at': row.created_at,
                 'snapshot': row.snapshot, 'changed_fields': (row.changes or {}).get('fields', [])}
                 for row in versions if isinstance(row.snapshot, dict)]}}
+<<<<<<< HEAD
+=======
+
+
+router.include_router(v1_ingestion_router, prefix='/admin/discovery')
+router.include_router(v1_event_discovery_router, prefix='/events')
+>>>>>>> origin/develop

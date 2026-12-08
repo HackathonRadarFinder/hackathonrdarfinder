@@ -1,5 +1,10 @@
+<<<<<<< HEAD
 """Validated event writes with the legacy organization-name input retained."""
 from datetime import date, datetime, timezone
+=======
+﻿"""Validated event writes with the legacy organization-name input retained."""
+from datetime import date, datetime, timezone as dt_timezone
+>>>>>>> origin/develop
 import re
 from typing import Annotated, Literal
 
@@ -10,6 +15,50 @@ from app.schemas.responses import DataResponse
 
 RequiredName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 
+<<<<<<< HEAD
+=======
+# --- BAC-02 / HAC-01: v4.1 filter types ---
+CategoryType = Literal["college", "corporate", "community", "government", "startup", "other"]
+LifecycleState = Literal["upcoming", "active", "completed", "cancelled"]
+Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+
+
+# --- BAC-02 / HAC-02: organizer contact with field-level provenance ---
+class FieldProvenance(BaseModel):
+    source_url: str | None = None
+    verified_at: str | None = None
+
+
+class ContactField(BaseModel):
+    """One contact field. Missing values are returned as "unknown" and never guessed."""
+
+    value: str = "unknown"
+    provenance: FieldProvenance | None = None
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def fill_unknown(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return "unknown"
+        return value
+
+
+class OrganizerContact(BaseModel):
+    name: ContactField = Field(default_factory=ContactField)
+    designation: ContactField = Field(default_factory=ContactField)
+    email: ContactField = Field(default_factory=ContactField)
+    phone: ContactField = Field(default_factory=ContactField)
+
+    @field_validator("name", "designation", "email", "phone", mode="before")
+    @classmethod
+    def coerce_field(cls, value):
+        if value is None:
+            return {}
+        if isinstance(value, str):
+            return {"value": value}
+        return value
+
+>>>>>>> origin/develop
 
 class EventCreate(HackathonCreate):
     state: str | None = Field(default=None, max_length=100)
@@ -32,7 +81,11 @@ class EventCreate(HackathonCreate):
         # offset-bearing inputs instead of silently discarding their offset.
         if value is not None and value.tzinfo is not None:
             try:
+<<<<<<< HEAD
                 return value.astimezone(timezone.utc).replace(tzinfo=None)
+=======
+                return value.astimezone(dt_timezone.utc).replace(tzinfo=None)
+>>>>>>> origin/develop
             except OverflowError:
                 raise ValueError("Datetime is outside supported UTC range") from None
         return value
@@ -81,6 +134,29 @@ class EventResponse(BaseModel):
     source: str | None = None
     scraped_at: datetime | None = None
     acquisition: ProviderAttribution | None = None
+<<<<<<< HEAD
+=======
+    # --- BAC-02: v4.1 fields (None means unknown; never guessed) ---
+    category: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    technologies: list[str] = Field(default_factory=list)
+    timezone: str | None = None
+    country: str | None = None
+    city: str | None = None
+    lifecycle_state: str | None = None
+    fee_details: str | None = None
+    organizer_contact: OrganizerContact = Field(default_factory=OrganizerContact)
+
+    @field_validator("tags", "technologies", mode="before")
+    @classmethod
+    def list_default(cls, value):
+        return [] if value is None else value
+
+    @field_validator("organizer_contact", mode="before")
+    @classmethod
+    def contact_default(cls, value):
+        return {} if value is None else value
+>>>>>>> origin/develop
 
 
 class EventListParams(BaseModel):
@@ -104,6 +180,17 @@ class EventListParams(BaseModel):
     deadline_to: date | None = None
     start_from: date | None = Field(default=None, description="Inclusive event start date in UTC (YYYY-MM-DD).")
     start_to: date | None = Field(default=None, description="Inclusive event start date in UTC (YYYY-MM-DD).")
+<<<<<<< HEAD
+=======
+    # --- BAC-02: v4.1 filters ---
+    category: CategoryType | None = None
+    tags: list[Tag] | None = Field(default=None, max_length=10, description="Repeat the parameter; an event must have every tag.")
+    lifecycle_state: LifecycleState | None = None
+    country: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
+    region: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = Field(
+        default=None, description="State/region of the event (same data as the state filter).")
+    city: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)] | None = None
+>>>>>>> origin/develop
 
     @field_validator("start_from", "start_to", "deadline_from", "deadline_to", mode="before")
     @classmethod
@@ -130,4 +217,8 @@ class EventListResponse(DataResponse[list[EventResponse]]):
 
     total: int = Field(ge=0)
     page: int = Field(ge=1, le=2_147_483_647)
+<<<<<<< HEAD
     page_size: int = Field(ge=1, le=100)
+=======
+    page_size: int = Field(ge=1, le=100)
+>>>>>>> origin/develop

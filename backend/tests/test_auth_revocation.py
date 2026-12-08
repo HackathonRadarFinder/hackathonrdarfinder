@@ -7,6 +7,11 @@ from pathlib import Path
 
 import jwt
 import pytest
+<<<<<<< HEAD
+=======
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+>>>>>>> origin/develop
 from sqlalchemy import create_engine, inspect, select, text
 
 from app.api import deps
@@ -105,8 +110,13 @@ def test_migration_roundtrip_isolated_database(tmp_path, monkeypatch):
         assert 'revoked_tokens' in inspect(engine).get_table_names()
         assert 'email_deliveries' in inspect(engine).get_table_names()
         with engine.connect() as connection:
+<<<<<<< HEAD
             assert connection.scalar(text('SELECT version_num FROM alembic_version')) == 'f1a2b3c4d5e6'
         assert {'employers', 'jobs', 'job_skills'} <= set(inspect(engine).get_table_names())
+=======
+            migrations = ScriptDirectory.from_config(Config(str(backend / 'alembic.ini')))
+            assert connection.scalar(text('SELECT version_num FROM alembic_version')) == migrations.get_current_head()
+>>>>>>> origin/develop
         columns = inspect(engine).get_columns('revoked_tokens')
         assert {column['name'] for column in columns} == {'jti', 'expires_at', 'revoked_at'}
         assert all(not column['nullable'] for column in columns)
@@ -117,7 +127,10 @@ def test_migration_roundtrip_isolated_database(tmp_path, monkeypatch):
     try:
         assert 'revoked_tokens' not in inspect(engine).get_table_names()
         assert 'email_deliveries' not in inspect(engine).get_table_names()
+<<<<<<< HEAD
         assert 'jobs' not in inspect(engine).get_table_names()
+=======
+>>>>>>> origin/develop
         assert 'users' in inspect(engine).get_table_names()
     finally:
         engine.dispose()

@@ -1,16 +1,38 @@
 """Persistent saved-event reminders. Invoke only from a dedicated worker."""
 from datetime import datetime, timedelta, timezone
+<<<<<<< HEAD
 
 from sqlalchemy import exists, select, update, func
 from sqlalchemy.exc import IntegrityError
 
 from app.models.core import Preference, SavedItem, User
+=======
+from email.message import EmailMessage
+import hashlib
+import uuid
+from urllib.parse import urlsplit
+
+from sqlalchemy import exists, select, update, func
+from sqlalchemy.exc import IntegrityError
+from pydantic import EmailStr, HttpUrl, TypeAdapter
+
+from app.models.core import Notification, Preference, SavedItem, User
+>>>>>>> origin/develop
 from app.models.email_delivery import EmailDelivery
 from app.models.hackathon import Hackathon
 from app.services.email_service import render_message, send_message
 
 KINDS = {"registration": "registration_deadline", "upcoming": "start_date"}
 MAX_ATTEMPTS = 3
+<<<<<<< HEAD
+=======
+SAVED_ALERT_CATEGORIES = frozenset({"jobs", "internships", "investors"})
+SAVED_ALERT_CHANNELS = {
+    "email": "email_saved_search_alerts",
+    "in_app": "in_app_saved_search_alerts",
+}
+SAVED_ALERT_FREQUENCIES = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
+>>>>>>> origin/develop
 
 
 def utc(value: datetime) -> datetime:
@@ -19,6 +41,187 @@ def utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
+<<<<<<< HEAD
+=======
+def _saved_alert_delivery_key(channel: str, category: str, entity_id: str, alert_id: str) -> str:
+    identity = "\0".join((category, entity_id, alert_id)).encode("utf-8")
+    digest = hashlib.sha256(identity).hexdigest()
+    return f"saved_alert_delivery:{channel}:{digest}"
+
+
+def _within_frequency_window(value: str | None, cutoff: datetime, current: datetime) -> bool:
+    if not value:
+        return False
+    state, separator, timestamp = value.partition(":")
+    if not separator or state not in {"reserved", "accepted", "unknown"}:
+        return False
+    try:
+        when = utc(datetime.fromisoformat(timestamp))
+    except (TypeError, ValueError):
+        return False
+    return cutoff <= when <= current
+
+
+def _lock_saved_alert_user(db, user_id):
+    """Serialize cap checks for one user across concurrent worker processes."""
+    connection = db.connection()
+    if connection.dialect.name == "sqlite":
+        driver = connection.connection.driver_connection
+        if not driver.in_transaction:
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+        statement = select(User).where(User.id == user_id).execution_options(populate_existing=True)
+    else:
+        statement = select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True)
+    return db.scalar(statement)
+
+
+def _render_saved_alert_email(config, user, title: str, message_text: str, url: str | None) -> EmailMessage:
+    if any(ord(char) < 32 or ord(char) == 127 for char in str(user.email) + title + str(config.EMAIL_FROM)):
+        raise ValueError("Invalid email header")
+    recipient = str(TypeAdapter(EmailStr).validate_python(user.email))
+    if url is not None:
+        if not isinstance(url, str) or any(ord(char) <= 32 or ord(char) == 127 for char in url):
+            raise ValueError("Invalid alert link")
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password:
+            raise ValueError("Invalid alert link")
+        TypeAdapter(HttpUrl).validate_python(url)
+
+    email = EmailMessage()
+    email["From"] = str(config.EMAIL_FROM)
+    email["To"] = recipient
+    email["Subject"] = f"Saved search alert: {title}"
+    body = f"{title}\n\n{message_text}"
+    if url:
+        body += f"\n\nView details: {url}"
+    email.set_content(body)
+    return email
+
+
+def dispatch_saved_search_alert(
+    db,
+    config,
+    now: datetime,
+    *,
+    user_id,
+    category: str,
+    entity_id: str,
+    alert_id: str,
+    title: str,
+    message: str,
+    url: str | None = None,
+) -> dict[str, str]:
+    """Deliver one saved-item alert through opted-in channels, at most once.
+
+    A category is subscribed when the user still has the matched item bookmarked.
+    The daily/weekly cap is one alert per channel and user across these categories.
+    Delivery claims live in Preference rows so duplicate workers and restarts use
+    the same durable deduplication and frequency history without a new table.
+    """
+    current = utc(now)
+    if db.new or db.dirty or db.deleted:
+        raise ValueError("Use a dedicated clean worker session")
+    if category not in SAVED_ALERT_CATEGORIES:
+        raise ValueError("Unsupported saved alert category")
+    if not isinstance(entity_id, str) or not 1 <= len(entity_id) <= 77:
+        raise ValueError("entity_id must contain 1..77 characters")
+    if not isinstance(alert_id, str) or not alert_id or len(alert_id) > 500:
+        raise ValueError("alert_id must contain 1..500 characters")
+    if not isinstance(title, str) or not title or len(title) > 200:
+        raise ValueError("title must contain 1..200 characters")
+    if not isinstance(message, str) or not message or len(message) > 1000:
+        raise ValueError("message must contain 1..1000 characters")
+    if any(ord(char) < 32 or ord(char) == 127 for char in title):
+        raise ValueError("title cannot contain control characters")
+
+    user = _lock_saved_alert_user(db, user_id)
+    if user is None or user.status != "active":
+        db.rollback()
+        return {"user": "ineligible"}
+
+    bookmark_key = f"saved_item:{category}:{entity_id}"
+    bookmarked = db.scalar(select(Preference.id).where(
+        Preference.user_id == user.id,
+        Preference.key == bookmark_key,
+        Preference.value == "true",
+    ))
+    if bookmarked is None:
+        db.rollback()
+        return {"category": "unsubscribed"}
+
+    preference_keys = [*SAVED_ALERT_CHANNELS.values(), "saved_search_alert_frequency"]
+    preferences = dict(db.execute(select(Preference.key, Preference.value).where(
+        Preference.user_id == user.id, Preference.key.in_(preference_keys),
+    )).all())
+    frequency = preferences.get("saved_search_alert_frequency", "daily")
+    if frequency not in SAVED_ALERT_FREQUENCIES:
+        db.rollback()
+        return {"frequency": "invalid"}
+    window = SAVED_ALERT_FREQUENCIES[frequency]
+    timestamp = current.replace(tzinfo=timezone.utc).isoformat()
+    outcomes: dict[str, str] = {}
+
+    for channel, preference_key in SAVED_ALERT_CHANNELS.items():
+        if preferences.get(preference_key) != "true":
+            outcomes[channel] = "opted_out"
+            continue
+        if channel == "email" and config.EMAIL_MODE != "enabled":
+            outcomes[channel] = config.EMAIL_MODE
+            continue
+
+        delivery_key = _saved_alert_delivery_key(channel, category, entity_id, alert_id)
+        if db.scalar(select(Preference.id).where(
+                Preference.user_id == user.id, Preference.key == delivery_key)) is not None:
+            outcomes[channel] = "duplicate"
+            continue
+
+        history_prefix = f"saved_alert_delivery:{channel}:"
+        cutoff = current - window
+        prior = db.scalars(select(Preference.value).where(
+            Preference.user_id == user.id, Preference.key.startswith(history_prefix),
+        )).all()
+        if any(_within_frequency_window(value, cutoff, current) for value in prior):
+            outcomes[channel] = "frequency_capped"
+            continue
+
+        marker = Preference(user_id=user.id, key=delivery_key, value=f"reserved:{timestamp}")
+        if channel == "in_app":
+            notification_id = uuid.uuid5(uuid.NAMESPACE_URL, delivery_key)
+            try:
+                with db.begin_nested():
+                    db.add(marker)
+                    db.add(Notification(id=notification_id, user_id=user.id, title=title, message=message))
+                    db.flush()
+                marker.value = f"accepted:{timestamp}"
+                db.commit()
+                outcomes[channel] = "accepted"
+            except IntegrityError:
+                outcomes[channel] = "duplicate"
+            continue
+
+        try:
+            with db.begin_nested():
+                db.add(marker)
+                db.flush()
+            db.commit()
+        except IntegrityError:
+            outcomes[channel] = "duplicate"
+            continue
+
+        try:
+            email = _render_saved_alert_email(config, user, title, message, url)
+            outcome = send_message(config, email)
+        except Exception:
+            outcome = "render_error"
+        marker.value = f"{outcome if outcome in ('accepted', 'unknown') else 'failed'}:{timestamp}"
+        db.commit()
+        outcomes[channel] = outcome
+
+    db.commit()
+    return outcomes
+
+
+>>>>>>> origin/develop
 def opted_in(db, user_id, kind):
     # No existing preference meaning is changed. New email keys require explicit opt-in.
     values = dict(db.execute(select(Preference.key, Preference.value).where(

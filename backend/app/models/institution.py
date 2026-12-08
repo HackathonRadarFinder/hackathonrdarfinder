@@ -1,6 +1,10 @@
 """Directory facts and unpublished announcements, separate from public events."""
 import uuid
+<<<<<<< HEAD
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, Uuid
+=======
+from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, Uuid, func
+>>>>>>> origin/develop
 from app.core.database import Base
 
 
@@ -8,11 +12,20 @@ class Institution(Base):
     __tablename__ = 'institutions'
     id = Column(Integer, primary_key=True)
     identifier = Column(String(120), unique=True, nullable=False)
+<<<<<<< HEAD
+=======
+    external_id = Column(String(120), index=True)
+>>>>>>> origin/develop
     name = Column(String(255), nullable=False)
     state = Column(String(100), nullable=False, index=True)
     district = Column(String(150))
     city = Column(String(150))
     category = Column(String(100), nullable=False)
+<<<<<<< HEAD
+=======
+    university = Column(String(255))
+    country = Column(String(100), nullable=False, default='India')
+>>>>>>> origin/develop
     website = Column(String(500))
     website_verified_at = Column(DateTime)
     event_urls = Column(JSON, nullable=False, default=list)
@@ -37,3 +50,21 @@ class Announcement(Base):
     reviewer_id = Column(Uuid(as_uuid=True), ForeignKey('users.id'))
     review_note = Column(Text)
     hackathon_id = Column(Integer, ForeignKey('hackathons.id'))
+<<<<<<< HEAD
+=======
+
+
+# Match the PostgreSQL expression indexes declared by the directory migration.
+Index(
+    "ix_institutions_country_state_district_category",
+    func.lower(Institution.country),
+    func.lower(Institution.state),
+    func.lower(Institution.district),
+    func.lower(Institution.category),
+)
+Index(
+    "ix_institutions_state_district",
+    func.lower(Institution.state),
+    func.lower(Institution.district),
+)
+>>>>>>> origin/develop

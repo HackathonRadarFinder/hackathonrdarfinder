@@ -1,0 +1,124 @@
+ .env.production.example                            | Unmerged
+ .env.production.example                            |   11 [32m+[m
+ .github/workflows/ci.yml                           | Unmerged
+ .github/workflows/ci.yml                           |   35 [32m+[m
+ .gitignore                                         | Unmerged
+ .gitignore                                         |    4 [32m+[m
+ backend/.dockerignore                              | Unmerged
+ backend/.dockerignore                              |    4 [32m+[m
+ backend/.env.example                               | Unmerged
+ backend/.env.example                               |    9 [32m+[m
+ backend/Dockerfile                                 | Unmerged
+ backend/Dockerfile                                 |    4 [32m+[m
+ backend/ai/build_training_dataset.py               | Unmerged
+ backend/ai/build_training_dataset.py               |  121 [32m++[m
+ backend/ai/temporal_prediction.py                  | Unmerged
+ backend/ai/temporal_prediction.py                  |   42 [32m+[m
+ backend/app/api/deps.py                            | Unmerged
+ backend/app/api/deps.py                            |    9 [32m+[m
+ backend/app/api/router.py                          | Unmerged
+ backend/app/api/router.py                          |   66 [32m++[m
+ backend/app/api/routes/account.py                  | Unmerged
+ backend/app/api/routes/account.py                  |  132 [32m+++[m
+ backend/app/api/routes/admin.py                    | Unmerged
+ backend/app/api/routes/admin.py                    |   38 [32m+[m
+ backend/app/api/routes/auth.py                     | Unmerged
+ backend/app/api/routes/auth.py                     |   70 [32m++[m
+ backend/app/api/routes/dataset_import.py           | Unmerged
+ backend/app/api/routes/dataset_import.py           |   13 [32m+[m
+ backend/app/api/routes/discovery.py                | Unmerged
+ backend/app/api/routes/discovery.py                |   28 [32m+[m
+ backend/app/api/routes/duplicate_review.py         | Unmerged
+ backend/app/api/routes/duplicate_review.py         |   18 [32m+[m
+ backend/app/api/routes/events.py                   | Unmerged
+ backend/app/api/routes/events.py                   |   41 [32m+[m
+ backend/app/api/routes/health.py                   | Unmerged
+ backend/app/api/routes/health.py                   |  122 [32m+[m[31m-[m
+ backend/app/api/routes/institutions.py             | Unmerged
+ backend/app/api/routes/institutions.py             |  148 [32m+++[m
+ backend/app/api/routes/notifications.py            | Unmerged
+ backend/app/api/routes/notifications.py            |   18 [32m+[m
+ backend/app/api/routes/organizations.py            | Unmerged
+ backend/app/api/routes/organizations.py            |   30 [32m+[m
+ backend/app/api/routes/personalized.py             | Unmerged
+ backend/app/api/routes/personalized.py             |   22 [32m+[m
+ backend/app/api/routes/predictions.py              | Unmerged
+ backend/app/api/routes/predictions.py              |   38 [32m+[m
+ backend/app/api/routes/release_admin.py            | Unmerged
+ backend/app/api/routes/release_admin.py            |   21 [32m+[m
+ backend/app/core/config.py                         | Unmerged
+ backend/app/core/config.py                         |   70 [32m++[m
+ backend/app/core/database.py                       | Unmerged
+ backend/app/core/database.py                       |   15 [32m+[m
+ backend/app/core/security.py                       | Unmerged
+ backend/app/core/security.py                       |    9 [32m+[m
+ backend/app/main.py                                | Unmerged
+ backend/app/main.py                                |  106 [32m++[m
+ backend/app/models/__init__.py                     | Unmerged
+ backend/app/models/__init__.py                     |    8 [32m+[m
+ backend/app/models/core.py                         | Unmerged
+ backend/app/models/core.py                         |    4 [32m+[m
+ backend/app/models/hackathon.py                    | Unmerged
+ backend/app/models/hackathon.py                    |   55 [32m+[m
+ backend/app/models/institution.py                  | Unmerged
+ backend/app/models/institution.py                  |   31 [32m+[m
+ backend/app/schemas/event.py                       | Unmerged
+ backend/app/schemas/event.py                       |   91 [32m++[m
+ backend/app/schemas/institution.py                 | Unmerged
+ backend/app/schemas/institution.py                 |   14 [32m+[m
+ backend/app/schemas/responses.py                   | Unmerged
+ backend/app/schemas/responses.py                   |    4 [32m+[m
+ backend/app/schemas/user.py                        | Unmerged
+ backend/app/schemas/user.py                        |   22 [32m+[m
+ backend/app/services/event_service.py              | Unmerged
+ backend/app/services/event_service.py              | 1193 [32m++++++++++++++++++++[m
+ backend/app/services/institution_service.py        | Unmerged
+ backend/app/services/institution_service.py        |   25 [32m+[m
+ backend/app/services/notification_service.py       | Unmerged
+ backend/app/services/notification_service.py       |  203 [32m++++[m
+ backend/database/migrations/env.py                 | Unmerged
+ backend/database/migrations/env.py                 |    9 [32m+[m
+ backend/modules/2.4-dedup/dedup.py                 | Unmerged
+ backend/modules/2.4-dedup/dedup.py                 |  223 [32m++++[m
+ backend/modules/2.4-dedup/evaluate.py              | Unmerged
+ backend/modules/2.4-dedup/evaluate.py              |   97 [32m+[m[31m-[m
+ backend/modules/2.4-dedup/integrate_pipeline.py    | Unmerged
+ backend/modules/2.4-dedup/integrate_pipeline.py    |   51 [32m+[m
+ backend/modules/2.4-dedup/master_db.py             | Unmerged
+ backend/modules/2.4-dedup/master_db.py             |  144 [32m+++[m
+ backend/radar_collector/radar_scraper.py           | Unmerged
+ backend/radar_collector/radar_scraper.py           |    6 [32m+[m
+ backend/radar_collector/tests/test_scraper.py      | Unmerged
+ backend/radar_collector/tests/test_scraper.py      |   22 [32m+[m
+ backend/requirements.txt                           | Unmerged
+ backend/requirements.txt                           |    4 [32m+[m
+ backend/tests/conftest.py                          | Unmerged
+ backend/tests/conftest.py                          |    4 [32m+[m
+ backend/tests/test_auth_revocation.py              | Unmerged
+ backend/tests/test_auth_revocation.py              |   13 [32m+[m
+ backend/tests/test_email_notifications.py          | Unmerged
+ backend/tests/test_email_notifications.py          |   28 [32m+[m
+ backend/tests/test_event_pagination.py             | Unmerged
+ backend/tests/test_event_pagination.py             |    4 [32m+[m
+ backend/tests/test_health.py                       | Unmerged
+ backend/tests/test_health.py                       |   75 [32m++[m
+ backend/tests/test_india_discovery.py              | Unmerged
+ backend/tests/test_india_discovery.py              |   12 [32m+[m
+ backend/tests/test_postgres_acceptance.py          | Unmerged
+ backend/tests/test_postgres_acceptance.py          |   38 [32m+[m
+ backend/tests/test_production_compose_config.py    | Unmerged
+ backend/tests/test_production_compose_config.py    |   19 [32m+[m
+ docker-compose.production.yml                      | Unmerged
+ docker-compose.production.yml                      |   38 [32m+[m
+ frontend/Dockerfile                                | Unmerged
+ frontend/Dockerfile                                |    5 [32m+[m
+ frontend/nginx.conf                                | Unmerged
+ frontend/nginx.conf                                |   21 [32m+[m
+ frontend/src/LivePlatform.jsx                      | Unmerged
+ frontend/src/LivePlatform.jsx                      |  703 [32m++++++++++++[m
+ frontend/src/Root.jsx                              | Unmerged
+ frontend/src/Root.jsx                              |    6 [32m+[m
+ .../src/components/auth/ForgotPasswordForm.jsx     | Unmerged
+ .../src/components/auth/ForgotPasswordForm.jsx     |  280 [32m+++++[m
+ frontend/src/context/AuthProvider.jsx              | Unmerged
+ front

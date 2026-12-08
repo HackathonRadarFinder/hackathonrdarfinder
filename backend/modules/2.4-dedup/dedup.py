@@ -2,7 +2,12 @@
 Module 2.4 - Deduplication, Entity Resolution & Provenance
 Run:  pip install rapidfuzz
       python dedup.py                 (uses built-in sample data)
+<<<<<<< HEAD
       python dedup.py events.csv      (uses your own CSV)
+=======
+      python dedup.py events.csv      (uses your own CSV / JSON)
+      python dedup.py --db            (also saves to master_events.db)
+>>>>>>> origin/develop
 
 CSV columns expected:
 source, source_id, source_url, title, organizer, start_date (YYYY-MM-DD),
@@ -16,7 +21,25 @@ from datetime import date, datetime
 from collections import defaultdict
 from urllib.parse import urlparse, parse_qsl, urlencode
 
+<<<<<<< HEAD
 from rapidfuzz import fuzz
+=======
+try:
+    from rapidfuzz import fuzz
+except ImportError:
+    from difflib import SequenceMatcher
+
+    class _FallbackFuzz:
+        @staticmethod
+        def token_sort_ratio(a, b):
+            ta = " ".join(sorted((a or "").split()))
+            tb = " ".join(sorted((b or "").split()))
+            if not ta and not tb:
+                return 100.0
+            return SequenceMatcher(None, ta, tb).ratio() * 100.0
+
+    fuzz = _FallbackFuzz()
+>>>>>>> origin/develop
 
 # ---------------- CONFIG (tune using your 20 labeled pairs) ----------------
 DUP_THRESHOLD = 80        # title similarity >= this -> duplicate
@@ -72,7 +95,15 @@ DATE_FORMATS = ["%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d %b %Y", "%d %B %Y", "%b 
 
 def to_iso(value):
     """Convert common date/date-time formats to YYYY-MM-DD (empty if unreadable)."""
+<<<<<<< HEAD
     value = (value or "").strip()
+=======
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    value = (str(value) if value is not None else "").strip()
+>>>>>>> origin/develop
     if not value:
         return ""
     # Accept ISO dates, ISO timestamps, and timestamps ending in Z/offset.
@@ -195,7 +226,13 @@ def normalize_title(title):
     t = re.sub(r"[^a-z0-9 ]", " ", (title or "").lower())
     t = re.sub(r"\b(19|20)\d{2}\b", " ", t)  # drop years
     t = re.sub(r"\bmachine learning\b", "ml", t)
+<<<<<<< HEAD
     words = [TITLE_ALIASES.get(w, w) for w in t.split()]
+=======
+    words = " ".join(TITLE_ALIASES.get(w, w) for w in t.split()).split()
+    # Alias expansion can repeat words ("SIH - Smart India Hackathon"); keep first occurrence only.
+    words = list(dict.fromkeys(words))
+>>>>>>> origin/develop
     return " ".join(words)
 
 
@@ -238,8 +275,20 @@ def same_location(a, b):
 
 
 def parse_date(s):
+<<<<<<< HEAD
     try:
         return datetime.strptime(s.strip(), "%Y-%m-%d").date()
+=======
+    if isinstance(s, datetime):
+        return s.date()
+    if isinstance(s, date):
+        return s
+    iso = to_iso(s)
+    if not iso:
+        return None
+    try:
+        return datetime.strptime(iso, "%Y-%m-%d").date()
+>>>>>>> origin/develop
     except Exception:
         return None
 
@@ -248,6 +297,7 @@ def title_year(title):
     m = re.search(r"\b((?:19|20)\d{2})\b", title or "")
     return m.group(1) if m else None
 
+<<<<<<< HEAD
 # ---------------- MATCHING ----------------
 def compare(a, b):
     """Return (label, reason, score). label in duplicate / uncertain / not_duplicate"""
@@ -276,6 +326,132 @@ def compare(a, b):
     # organizer check: clearly different organizers -> different events
     oa_raw = re.sub(r"[^a-z0-9 ]", " ", (a.get("organizer") or "").lower()).strip()
     ob_raw = re.sub(r"[^a-z0-9 ]", " ", (b.get("organizer") or "").lower()).strip()
+=======
+
+def _norm_version_token(raw_ver):
+    return raw_ver if "." in raw_ver else f"{raw_ver}.0"
+
+
+def edition_markers(title):
+    """Extract recurring edition markers (years, versions, seasons) from a title."""
+    raw = (title or "").lower()
+    years = set(re.findall(r"\b((?:19|20)\d{2})\b", raw))
+    versions = set()
+    for match in re.findall(r"\b(\d+\.\d+)\b", raw):
+        versions.add(match)
+    for match in re.findall(r"\bv(?:ersion)?\s*(\d+(?:\.\d+)?)\b", raw):
+        versions.add(_norm_version_token(match))
+    for match in re.findall(r"\b(\d+)(?:st|nd|rd|th)\b", raw):
+        versions.add(_norm_version_token(match))
+    for match in re.findall(r"\b(?:edition|ed|season|phase|round|vol|volume|part|chapter)\s*(\d+)\b", raw):
+        versions.add(_norm_version_token(match))
+    seasons = {
+        {"autumn": "fall"}.get(s, s)
+        for s in re.findall(r"\b(spring|summer|fall|autumn|winter|monsoon)\b", raw)
+    }
+    markers = {}
+    if years:
+        markers["years"] = years
+    if versions:
+        markers["versions"] = versions
+    if seasons:
+        markers["seasons"] = seasons
+    return markers
+
+
+def _date_year_conflicts_title(dt, title_years):
+    if not dt or not title_years:
+        return False
+    if str(dt.year) in title_years:
+        return False
+    if dt.month == 12 and str(dt.year + 1) in title_years:
+        return False
+    if dt.month == 1 and str(dt.year - 1) in title_years:
+        return False
+    return True
+
+
+def has_edition_conflict(a, b):
+    """Return True if two event records represent incompatible recurring editions."""
+    ma = edition_markers(a.get("title", ""))
+    mb = edition_markers(b.get("title", ""))
+    for key in ("years", "versions", "seasons"):
+        va, vb = ma.get(key), mb.get(key)
+        if va and vb and va != vb:
+            return True
+    da = parse_date(a.get("start_date", ""))
+    db = parse_date(b.get("start_date", ""))
+    if da and db and abs((da - db).days) > UNCERTAIN_DATE_DAYS:
+        return True
+    if da and not db and _date_year_conflicts_title(da, mb.get("years")):
+        return True
+    if db and not da and _date_year_conflicts_title(db, ma.get("years")):
+        return True
+    return False
+
+
+def _link_host(norm_link):
+    return (norm_link or "").split("/", 1)[0].split("?", 1)[0]
+
+
+# ---------------- MATCHING ----------------
+def compare(a, b, title_threshold=DUP_THRESHOLD):
+    """Return (label, reason, score). label in duplicate / uncertain / not_duplicate"""
+    # Edition boundary guards always run before URL or (source, source_id) matching.
+    if has_edition_conflict(a, b):
+        return "not_duplicate", "conflicting edition dates or years", 0
+
+    url_a = normalize_link(a.get("url") or a.get("source_url") or "")
+    url_b = normalize_link(b.get("url") or b.get("source_url") or "")
+    reg_a = normalize_link(a.get("registration_url") or a.get("registration_link") or "")
+    reg_b = normalize_link(b.get("registration_url") or b.get("registration_link") or "")
+
+    # Level 1: exact normalized canonical URL or registration link
+    if url_a and url_b and url_a == url_b:
+        return "duplicate", "L1 exact canonical url", 100
+    if reg_a and reg_b and reg_a == reg_b:
+        return "duplicate", "L1 exact registration_link", 100
+    if (url_a and reg_b and url_a == reg_b) or (reg_a and url_b and reg_a == url_b):
+        return "duplicate", "L1 exact url/registration_link", 100
+
+    # Level 1a: exact (source, source_id) when URL hosts do not conflict
+    src_a = (a.get("source") or a.get("source_name") or "").strip().lower()
+    src_b = (b.get("source") or b.get("source_name") or "").strip().lower()
+    sid_a = str(a.get("source_id") or "").strip()
+    sid_b = str(b.get("source_id") or "").strip()
+    if (src_a and src_a != "unknown" and src_a == src_b
+            and sid_a and sid_a == sid_b
+            and not sid_a.startswith(f"{src_a}_row_")):
+        host_ua, host_ub = _link_host(url_a), _link_host(url_b)
+        host_ra, host_rb = _link_host(reg_a), _link_host(reg_b)
+        hosts_conflict = bool(
+            (host_ua and host_ub and host_ua != host_ub)
+            or (not (host_ua and host_ub) and host_ra and host_rb and host_ra != host_rb)
+        )
+        if not hosts_conflict:
+            return "duplicate", "L1a exact (source, source_id)", 100
+
+    # Level 1b: same numeric trailing ID on the same host (+ similar title >= 60)
+    title_a = a.get("title") or ""
+    title_b = b.get("title") or ""
+    for link_a, link_b in ((url_a, url_b), (reg_a, reg_b)):
+        ida, idb = trailing_id(link_a), trailing_id(link_b)
+        if (ida and ida == idb and _link_host(link_a) == _link_host(link_b)
+                and title_similarity(title_a, title_b) >= 60):
+            return "duplicate", "L1b same source ID in URL", 100
+
+    # Level 2: normalized title similarity + organizer + start date (+ location)
+    score = title_similarity(title_a, title_b)
+    da, db = parse_date(a.get("start_date", "")), parse_date(b.get("start_date", ""))
+    date_ok = da is not None and db is not None and abs((da - db).days) <= MAX_DATE_DIFF_DAYS
+    loc_a = a.get("location") or (a.get("mode") if str(a.get("mode") or "").strip().lower() in {"online", "virtual"} else "")
+    loc_b = b.get("location") or (b.get("mode") if str(b.get("mode") or "").strip().lower() in {"online", "virtual"} else "")
+    loc_ok = same_location(loc_a, loc_b)
+
+    # organizer check: clearly different organizers -> different events
+    oa_raw = re.sub(r"[^a-z0-9 ]", " ", (a.get("organizer") or a.get("organization") or "").lower()).strip()
+    ob_raw = re.sub(r"[^a-z0-9 ]", " ", (b.get("organizer") or b.get("organization") or "").lower()).strip()
+>>>>>>> origin/develop
     # Generic suffixes (College, Club, Organization, etc.) should not make
     # unrelated organizers look similar merely because they share a suffix.
     oa = " ".join(w for w in oa_raw.split() if w not in ORG_STOPWORDS)
@@ -285,11 +461,15 @@ def compare(a, b):
 
     date_close = da is not None and db is not None and abs((da - db).days) <= UNCERTAIN_DATE_DAYS
 
+<<<<<<< HEAD
     ya, yb = title_year(a["title"]), title_year(b["title"])
     if ya and yb and ya != yb:
         return "not_duplicate", "different year in title", score
 
     if score >= DUP_THRESHOLD and date_ok and loc_ok:
+=======
+    if score >= title_threshold and date_ok and loc_ok:
+>>>>>>> origin/develop
         return "duplicate", f"L2 title={score:.0f} date_ok loc_ok", score
     if score >= UNCERTAIN_THRESHOLD and date_close:
         return "uncertain", f"title={score:.0f} date_ok={date_ok} loc_ok={loc_ok}", score
@@ -297,15 +477,24 @@ def compare(a, b):
 
 # ---------------- CLUSTERING (union-find) ----------------
 def _candidate_pairs(events):
+<<<<<<< HEAD
     """Generate only pairs that can match under the rules, avoiding a full N² scan.
 
     Fuzzy duplicate/uncertain decisions require dates within seven days. Exact
     normalized registration links and shared numeric URL IDs remain candidates
     even when dates are missing or far apart.
+=======
+    """Generate only pairs that can match under the rules, avoiding a full N^2 scan.
+
+    Fuzzy duplicate/uncertain decisions require dates within seven days. Exact
+    normalized links, (source, source_id) keys, and shared numeric URL IDs remain
+    candidates even when dates are missing or far apart.
+>>>>>>> origin/develop
     """
     pairs = set()
     by_link = defaultdict(list)
     by_url_id = defaultdict(list)
+<<<<<<< HEAD
     dated = []
     for i, event in enumerate(events):
         norm = normalize_link(event.get("registration_link", ""))
@@ -314,11 +503,34 @@ def _candidate_pairs(events):
             url_id = trailing_id(norm)
             if url_id:
                 by_url_id[url_id].append(i)
+=======
+    by_source_id = defaultdict(list)
+    dated = []
+    for i, event in enumerate(events):
+        for raw_link in (
+            event.get("url") or event.get("source_url") or "",
+            event.get("registration_url") or event.get("registration_link") or "",
+        ):
+            norm = normalize_link(raw_link)
+            if norm:
+                by_link[norm].append(i)
+                url_id = trailing_id(norm)
+                if url_id:
+                    by_url_id[url_id].append(i)
+        src = (event.get("source") or event.get("source_name") or "").strip().lower()
+        sid = str(event.get("source_id") or "").strip()
+        if src and src != "unknown" and sid and not sid.startswith(f"{src}_row_"):
+            by_source_id[(src, sid)].append(i)
+>>>>>>> origin/develop
         dt = parse_date(event.get("start_date", ""))
         if dt:
             dated.append((dt, i))
 
+<<<<<<< HEAD
     for buckets in (by_link, by_url_id):
+=======
+    for buckets in (by_link, by_url_id, by_source_id):
+>>>>>>> origin/develop
         for indices in buckets.values():
             for pos, i in enumerate(indices):
                 for j in indices[pos + 1:]:
@@ -368,7 +580,11 @@ def cluster(events):
 
 def are_duplicates(a, b, title_threshold=DUP_THRESHOLD):
     """Compatibility entry point for the labeled-pair evaluator."""
+<<<<<<< HEAD
     return compare(map_record(a, 0), map_record(b, 1))[0] == "duplicate"
+=======
+    return compare(map_record(a, 0), map_record(b, 1), title_threshold)[0] == "duplicate"
+>>>>>>> origin/develop
 
 # ---------------- MERGE ----------------
 def to_num(x):
@@ -463,6 +679,13 @@ def main():
         from master_db import save_master
         stats = save_master(master)
         print(f"\nSaved to master_events.db -> new: {stats['new']}, updated: {stats['updated']}, total in DB: {stats['total']}")
+<<<<<<< HEAD
+=======
+        if stats["needs_review"]:
+            print(f"Needs manual review: {len(stats['needs_review'])}")
+            for r in stats["needs_review"]:
+                print(f"  - {r['title']}: {r['reason']}")
+>>>>>>> origin/develop
 
 
 if __name__ == "__main__":

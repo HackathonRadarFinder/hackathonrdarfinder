@@ -13,8 +13,16 @@ from app.schemas.user import (
     UserLogin,
     Token,
     TokenPayload,
+<<<<<<< HEAD
 )
 from app.services.auth_service import AuthService
+=======
+    PasswordResetRequest,
+    PasswordResetConfirm,
+)
+from app.services.auth_service import AuthService
+from app.services.password_reset_service import request_otp, confirm_otp
+>>>>>>> origin/develop
 from app.models.revoked_token import RevokedToken
 from app.api.deps import (
     get_current_user,
@@ -26,20 +34,32 @@ from app.api.deps import (
 )
 
 
+<<<<<<< HEAD
+=======
+v1_router = APIRouter()
+>>>>>>> origin/develop
 router = APIRouter(
     prefix="/auth",
     tags=["Authentication & RBAC"],
 )
 
 
+<<<<<<< HEAD
 @router.get("/status")
+=======
+@v1_router.get("/status")
+>>>>>>> origin/develop
 async def auth_status():
     return {
         "message": "Authentication API is ready"
     }
 
 
+<<<<<<< HEAD
 @router.post(
+=======
+@v1_router.post(
+>>>>>>> origin/develop
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
@@ -52,7 +72,11 @@ def register(
     return AuthService.register_user(user_in, db)
 
 
+<<<<<<< HEAD
 @router.post("/login", response_model=Token)
+=======
+@v1_router.post("/login", response_model=Token)
+>>>>>>> origin/develop
 def login(
     credentials: UserLogin,
     db: Session = Depends(get_db),
@@ -65,6 +89,10 @@ def login(
     access_token = create_access_token(
         subject=str(user.id),
         role=role,
+<<<<<<< HEAD
+=======
+        token_version=user.token_version,
+>>>>>>> origin/develop
     )
 
     return Token(
@@ -74,7 +102,23 @@ def login(
     )
 
 
+<<<<<<< HEAD
 @router.get("/me", response_model=UserResponse)
+=======
+@v1_router.post('/password-reset/request')
+def request_password_reset(body: PasswordResetRequest, db: Session = Depends(get_db)):
+    """Send a non-enumerating email OTP only when separately configured."""
+    return request_otp(str(body.email), db)
+
+
+@v1_router.post('/password-reset/confirm')
+def confirm_password_reset(body: PasswordResetConfirm, db: Session = Depends(get_db)):
+    """Consume OTP, replace bcrypt password and revoke all earlier JWTs."""
+    return confirm_otp(str(body.email), body.code, body.new_password, db)
+
+
+@v1_router.get("/me", response_model=UserResponse)
+>>>>>>> origin/develop
 def get_me(
     current_user=Depends(get_current_user),
 ):
@@ -82,7 +126,11 @@ def get_me(
     return current_user
 
 
+<<<<<<< HEAD
 @router.post("/logout", status_code=status.HTTP_200_OK)
+=======
+@v1_router.post("/logout", status_code=status.HTTP_200_OK)
+>>>>>>> origin/develop
 def logout(
     token_data: TokenPayload = Depends(get_current_user_token),
     db: Session = Depends(get_db),
@@ -105,7 +153,11 @@ def logout(
     }
 
 
+<<<<<<< HEAD
 @router.get("/admin-only")
+=======
+@v1_router.get("/admin-only")
+>>>>>>> origin/develop
 def admin_area(
     token_data: TokenPayload = Depends(require_admin),
 ):
@@ -115,7 +167,11 @@ def admin_area(
     }
 
 
+<<<<<<< HEAD
 @router.get("/reviewer-only")
+=======
+@v1_router.get("/reviewer-only")
+>>>>>>> origin/develop
 def reviewer_area(
     token_data: TokenPayload = Depends(require_reviewer),
 ):
@@ -125,7 +181,11 @@ def reviewer_area(
     }
 
 
+<<<<<<< HEAD
 @router.get("/source-manager-only")
+=======
+@v1_router.get("/source-manager-only")
+>>>>>>> origin/develop
 def source_manager_area(
     token_data: TokenPayload = Depends(require_source_manager),
 ):
@@ -135,7 +195,11 @@ def source_manager_area(
     }
 
 
+<<<<<<< HEAD
 @router.get("/data-scientist-only")
+=======
+@v1_router.get("/data-scientist-only")
+>>>>>>> origin/develop
 def data_scientist_area(
     token_data: TokenPayload = Depends(require_data_scientist),
 ):
@@ -143,3 +207,9 @@ def data_scientist_area(
         "message": "Data scientist access granted",
         "role": token_data.role,
     }
+<<<<<<< HEAD
+=======
+
+
+router.include_router(v1_router)
+>>>>>>> origin/develop

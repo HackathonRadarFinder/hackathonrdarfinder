@@ -17,6 +17,10 @@ env/
 **/*.sqlite*
 modules/*
 !modules/2.2-collector/
+<<<<<<< HEAD
+=======
+!modules/2.4-dedup/
+>>>>>>> origin/develop
 **/tests/
 radar_collector/output/
 **/.pytest_cache/

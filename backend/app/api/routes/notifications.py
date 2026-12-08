@@ -9,13 +9,21 @@ from app.schemas.notification import NotificationResponse
 from app.schemas.responses import DataResponse
 from app.services.database import database_operation
 
+<<<<<<< HEAD
+=======
+v1_router = APIRouter()
+>>>>>>> origin/develop
 router = APIRouter(
     prefix="/notifications",
     tags=["Notifications"]
 )
 
 
+<<<<<<< HEAD
 @router.get("/", response_model=DataResponse[list[NotificationResponse]])
+=======
+@v1_router.get("/", response_model=DataResponse[list[NotificationResponse]])
+>>>>>>> origin/develop
 def get_notifications(user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     with database_operation(db):
         rows = db.scalars(select(Notification).where(Notification.user_id == user.id)
@@ -23,7 +31,11 @@ def get_notifications(user=Depends(get_current_db_user), db: Session = Depends(g
         return {"message": "Latest account notifications", "data": rows}
 
 
+<<<<<<< HEAD
 @router.put("/{notification_id}/read", response_model=NotificationResponse)
+=======
+@v1_router.put("/{notification_id}/read", response_model=NotificationResponse)
+>>>>>>> origin/develop
 def mark_read(notification_id: UUID, user=Depends(get_current_db_user), db: Session = Depends(get_db)):
     with database_operation(db):
         row = db.scalar(select(Notification).where(Notification.id == notification_id,
@@ -34,3 +46,9 @@ def mark_read(notification_id: UUID, user=Depends(get_current_db_user), db: Sess
         db.commit()
         db.refresh(row)
         return row
+<<<<<<< HEAD
+=======
+
+
+router.include_router(v1_router)
+>>>>>>> origin/develop

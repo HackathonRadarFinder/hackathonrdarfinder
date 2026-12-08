@@ -10,7 +10,11 @@ T = TypeVar("T")
 DatabaseId = Annotated[int, Path(gt=0, le=2_147_483_647)]
 ERROR_RESPONSES = {
     status: {"model": ErrorResponse}
+<<<<<<< HEAD
     for status in (400, 401, 403, 404, 409, 422, 503)
+=======
+    for status in (400, 401, 403, 404, 409, 422, 429, 503)
+>>>>>>> origin/develop
 }
 
 

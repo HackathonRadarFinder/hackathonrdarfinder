@@ -37,7 +37,11 @@ def get_password_hash(password: str) -> str:
     ).decode("utf-8")
 
 
+<<<<<<< HEAD
 def create_access_token(subject: str | Any, role: str, expires_delta: timedelta | None = None) -> str:
+=======
+def create_access_token(subject: str | Any, role: str, expires_delta: timedelta | None = None, token_version: int = 0) -> str:
+>>>>>>> origin/develop
     """Generate a signed JWT access token containing user UUID, role, and a unique JTI."""
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
@@ -49,6 +53,11 @@ def create_access_token(subject: str | Any, role: str, expires_delta: timedelta 
         "sub": str(subject),
         "role": role,
         "jti": str(uuid.uuid4()),  # Used for session revocation/logout (FR-AUTH-04)
+<<<<<<< HEAD
         "type": "access"
+=======
+        "type": "access",
+        "tv": token_version
+>>>>>>> origin/develop
     }
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
