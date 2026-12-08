@@ -106,8 +106,9 @@ def test_a_batch_without_university_keeps_the_legacy_checksum(workspace):
     provenance = json.loads(scalar(url, "SELECT provenance FROM institutions WHERE identifier='AISHE:C-00001'"))
     legacy_values = {'identifier': 'AISHE:C-00001', 'name': 'College 1', 'state': 'Karnataka', 'district': 'District 1', 'city': 'City 1',
                      'category': 'Engineering', 'website': None, 'website_evidence_url': None, 'website_verified_at': None,
-                     'event_urls': [], 'verified_at': VERIFIED_AT.replace('+00:00', 'Z')}
-    # Same checksum the importer produced before the university field existed, so approved rows are not reset on re-import.
+                     'event_urls': [], 'verified_at': VERIFIED_AT.replace('+00:00', 'Z'), 'country': 'India', 'external_id': None}
+    # A missing university is left out of the checksum, so it is exactly the checksum of the record without that field
+    # (country and external_id come from develop's own schema change).
     assert provenance['checksum'] == hashlib.sha256(json.dumps(legacy_values, sort_keys=True).encode()).hexdigest()
     again = json.loads(importer(workspace, '--expect-total', '1', columns='legacy_columns.json').stdout)
     assert again['unchanged'] == 1 and again['updated'] == 0

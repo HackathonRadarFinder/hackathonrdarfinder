@@ -1,14 +1,14 @@
 """v4.1 schema expansion (INT-01): hackathon fields, jobs, investors, platform tables and directory indexes.
 
 One reversible migration for SRS Sec. 2, Sec. 8 and NFR-06. `alembic downgrade -1` removes everything added here.
-Chained on develop's head a2b3c4d5e6f7 (INT-02 investor directory); the issue text names e0f1a2b3c4d5, which is no longer the head.
+Chained on develop's head b8c9d0e1f2a3 (hackathon list indexes). The issue text names e0f1a2b3c4d5, which is long out of date.
 Investors, funds, startups and investments already exist (INT-02): this migration extends them and does not recreate them.
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = 'b1c2d3e4f5a6'
-down_revision = 'c57a15f4db0b'
+down_revision = 'b8c9d0e1f2a3'
 branch_labels = depends_on = None
 
 # ======================================================================
@@ -277,7 +277,8 @@ def _downgrade_platform():
 
 
 # ======================================================================
-# institutions: state/district indexes (AISHE import, NFR-06)
+# institutions: state/district indexes for the directory filters (AISHE import, NFR-06).
+# The university, country and external_id columns come from e9c14e460786 and are not added here.
 # ======================================================================
 def _upgrade_directory():
     op.create_index('ix_institutions_district', 'institutions', ['district'])
