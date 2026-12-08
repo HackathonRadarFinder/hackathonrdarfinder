@@ -29,20 +29,21 @@ from app.api.deps import (
 )
 
 
+v1_router = APIRouter()
 router = APIRouter(
     prefix="/auth",
     tags=["Authentication & RBAC"],
 )
 
 
-@router.get("/status")
+@v1_router.get("/status")
 async def auth_status():
     return {
         "message": "Authentication API is ready"
     }
 
 
-@router.post(
+@v1_router.post(
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
@@ -55,7 +56,7 @@ def register(
     return AuthService.register_user(user_in, db)
 
 
-@router.post("/login", response_model=Token)
+@v1_router.post("/login", response_model=Token)
 def login(
     credentials: UserLogin,
     db: Session = Depends(get_db),
@@ -78,19 +79,19 @@ def login(
     )
 
 
-@router.post('/password-reset/request')
+@v1_router.post('/password-reset/request')
 def request_password_reset(body: PasswordResetRequest, db: Session = Depends(get_db)):
     """Send a non-enumerating email OTP only when separately configured."""
     return request_otp(str(body.email), db)
 
 
-@router.post('/password-reset/confirm')
+@v1_router.post('/password-reset/confirm')
 def confirm_password_reset(body: PasswordResetConfirm, db: Session = Depends(get_db)):
     """Consume OTP, replace bcrypt password and revoke all earlier JWTs."""
     return confirm_otp(str(body.email), body.code, body.new_password, db)
 
 
-@router.get("/me", response_model=UserResponse)
+@v1_router.get("/me", response_model=UserResponse)
 def get_me(
     current_user=Depends(get_current_user),
 ):
@@ -98,7 +99,7 @@ def get_me(
     return current_user
 
 
-@router.post("/logout", status_code=status.HTTP_200_OK)
+@v1_router.post("/logout", status_code=status.HTTP_200_OK)
 def logout(
     token_data: TokenPayload = Depends(get_current_user_token),
     db: Session = Depends(get_db),
@@ -121,7 +122,7 @@ def logout(
     }
 
 
-@router.get("/admin-only")
+@v1_router.get("/admin-only")
 def admin_area(
     token_data: TokenPayload = Depends(require_admin),
 ):
@@ -131,7 +132,7 @@ def admin_area(
     }
 
 
-@router.get("/reviewer-only")
+@v1_router.get("/reviewer-only")
 def reviewer_area(
     token_data: TokenPayload = Depends(require_reviewer),
 ):
@@ -141,7 +142,7 @@ def reviewer_area(
     }
 
 
-@router.get("/source-manager-only")
+@v1_router.get("/source-manager-only")
 def source_manager_area(
     token_data: TokenPayload = Depends(require_source_manager),
 ):
@@ -151,7 +152,7 @@ def source_manager_area(
     }
 
 
-@router.get("/data-scientist-only")
+@v1_router.get("/data-scientist-only")
 def data_scientist_area(
     token_data: TokenPayload = Depends(require_data_scientist),
 ):
@@ -159,3 +160,6 @@ def data_scientist_area(
         "message": "Data scientist access granted",
         "role": token_data.role,
     }
+
+
+router.include_router(v1_router)

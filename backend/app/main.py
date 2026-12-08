@@ -27,6 +27,13 @@ from app.api.routes import (
 from app.core.config import settings
 from app.core.exceptions import AppException
 from app.core.logging import configure_logging, get_logger
+from app.core.rate_limit import (
+    extract_client_ip,
+    extract_signed_account_id,
+    is_rate_limit_exempt,
+    rate_limiter,
+    resolve_buckets,
+)
 from app.core.utils import generate_request_id
 
 
@@ -57,6 +64,8 @@ app.include_router(dataset_import_router)
 app.include_router(personalized_router)
 from app.api.routes.institutions import router as institutions_router
 app.include_router(institutions_router)
+from app.api.routes.analytics import router as analytics_router
+app.include_router(analytics_router)
 # Versioned API routes
 app.include_router(
     api_router,
@@ -82,7 +91,40 @@ def readiness_check():
     return check_readiness(engine)
 
 
-# Request ID and request logging
+# Rate limiting runs inside request_context_middleware (registered below) so
+# 429 responses receive X-Request-ID and structured request logs.
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    if not settings.RATE_LIMIT_ENABLED or is_rate_limit_exempt(request.url.path):
+        return await call_next(request)
+
+    client_ip = extract_client_ip(request)
+    account_id = extract_signed_account_id(request)
+    buckets = resolve_buckets(request.method, request.url.path, client_ip, account_id)
+    decision = rate_limiter.check_and_record(buckets, settings.RATE_LIMIT_WINDOW_SECONDS)
+
+    if not decision.allowed:
+        return error_response(
+            request,
+            429,
+            "RATE_LIMIT_EXCEEDED",
+            "Rate limit exceeded. Please try again later.",
+            headers={
+                "Retry-After": str(decision.retry_after),
+                "X-RateLimit-Limit": str(decision.limit),
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(decision.reset_at),
+            },
+        )
+
+    response = await call_next(request)
+    response.headers["X-RateLimit-Limit"] = str(decision.limit)
+    response.headers["X-RateLimit-Remaining"] = str(decision.remaining)
+    response.headers["X-RateLimit-Reset"] = str(decision.reset_at)
+    return response
+
+
+# Request ID and request logging (outermost middleware)
 @app.middleware("http")
 async def request_context_middleware(request: Request, call_next):
     incoming_id = request.headers.get("X-Request-ID", "")
@@ -120,12 +162,14 @@ async def request_context_middleware(request: Request, call_next):
     return response
 
 
-def error_response(request, status_code, code, message, details=None):
+def error_response(request, status_code, code, message, details=None, headers=None):
     request_id = getattr(
         request.state,
         "request_id",
         generate_request_id(),
     )
+    response_headers = dict(headers) if headers else {}
+    response_headers["X-Request-ID"] = request_id
 
     return JSONResponse(
         status_code=status_code,
@@ -136,7 +180,7 @@ def error_response(request, status_code, code, message, details=None):
             "request_id": request_id,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }),
-        headers={"X-Request-ID": request_id},
+        headers=response_headers,
     )
 
 
@@ -161,6 +205,7 @@ async def http_exception_handler(
         exc.status_code,
         f"HTTP_{exc.status_code}",
         str(exc.detail),
+        headers=exc.headers,
     )
 
 
