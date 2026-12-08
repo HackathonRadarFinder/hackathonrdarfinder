@@ -1,12 +1,12 @@
 """Directory facts and unpublished announcements, separate from public events."""
 import uuid
-from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, Uuid, func
 from app.core.database import Base
 
 
 class Institution(Base):
     __tablename__ = 'institutions'
-    __table_args__ = (Index('ix_institutions_district', 'district'), Index('ix_institutions_state_district', 'state', 'district'))
+    __table_args__ = (Index('ix_institutions_district', 'district'),)
     id = Column(Integer, primary_key=True)
     identifier = Column(String(120), unique=True, nullable=False)
     external_id = Column(String(120), index=True)
@@ -41,3 +41,18 @@ class Announcement(Base):
     reviewer_id = Column(Uuid(as_uuid=True), ForeignKey('users.id'))
     review_note = Column(Text)
     hackathon_id = Column(Integer, ForeignKey('hackathons.id'))
+
+
+# Match the PostgreSQL expression indexes declared by the directory migration.
+Index(
+    "ix_institutions_country_state_district_category",
+    func.lower(Institution.country),
+    func.lower(Institution.state),
+    func.lower(Institution.district),
+    func.lower(Institution.category),
+)
+Index(
+    "ix_institutions_state_district",
+    func.lower(Institution.state),
+    func.lower(Institution.district),
+)

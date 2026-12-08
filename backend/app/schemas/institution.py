@@ -75,6 +75,7 @@ class DirectoryImport(BaseModel):
     provider: Literal['aishe', 'ugc', 'institution']
     source_url: str = Field(max_length=500)
     reuse_permitted: StrictBool
+    publication_approved: StrictBool = False  # official AISHE/UGC rows the portal owner approved for the public directory
     license_reference: str = Field(min_length=1, max_length=500)
     reviewed_by: str = Field(min_length=1, max_length=150)
     records: list[DirectoryRecord] = Field(min_length=1, max_length=5000)
@@ -88,6 +89,8 @@ class DirectoryImport(BaseModel):
             raise ValueError('Official provider provenance required')
         if not self.reuse_permitted:
             raise ValueError('Directory reuse approval is required')
+        if self.publication_approved and self.provider not in domains:
+            raise ValueError('Only official AISHE/UGC directory rows can be approved for publication at import')
         identifiers = [row.identifier for row in self.records]
         if len(identifiers) != len(set(identifiers)):
             raise ValueError('Duplicate institution identifier in batch')

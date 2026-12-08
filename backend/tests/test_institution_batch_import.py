@@ -121,3 +121,39 @@ def test_oversized_or_invalid_batches_are_rejected_before_any_write(workspace):
     result = importer(workspace)
     assert result.returncode != 0 and 'Maximum batch is 5000' in result.stderr
     assert scalar(url, 'SELECT count(*) FROM institutions') == 0  # the valid first batch was not imported either
+
+
+GODL = 'Government Open Data License - India (GODL-India); Ministry of Education via AIKosh'
+
+
+def test_official_rows_are_approved_for_the_directory_only_when_the_import_says_so(workspace):
+    folder, url = workspace
+    write_batch(folder, '01.csv', range(1, 11))
+    assert importer(workspace).returncode == 0  # default: unchanged behaviour, nothing public
+    assert scalar(url, "SELECT count(*) FROM institutions WHERE permission_status='approved'") == 0
+    (folder / 'metadata.json').write_text(json.dumps({**METADATA, 'publication_approved': True, 'license_reference': GODL}))
+    later = ('--verified-at', '2026-11-21T00:00:00+00:00')  # the rows were already imported at the earlier time
+    first = json.loads(importer(workspace, *later, '--expect-total', '10').stdout)
+    assert (first['updated'], first['unchanged'], first['verified']) == (10, 0, True)
+    assert scalar(url, "SELECT count(*) FROM institutions WHERE permission_status='approved'") == 10
+    assert scalar(url, "SELECT count(*) FROM institutions WHERE json_extract(provenance, '$.directory_publication_approved') = 1") == 10
+    assert scalar(url, "SELECT DISTINCT json_extract(provenance, '$.license_reference') FROM institutions") == GODL
+    from sqlalchemy import func, select
+    from app.models.institution import Institution
+    from app.services.institution_publication import public_institution_filters
+    engine = create_engine(url)
+    with engine.connect() as c:
+        assert c.scalar(select(func.count()).select_from(Institution).where(*public_institution_filters())) == 10  # /colleges shows them
+    engine.dispose()
+    again = json.loads(importer(workspace, *later, '--expect-total', '10').stdout)
+    assert (again['inserted'], again['updated'], again['unchanged']) == (0, 0, 10)  # safe to repeat
+
+
+def test_only_official_providers_can_be_approved_at_import(workspace):
+    folder, url = workspace
+    write_batch(folder, '01.csv', [1])
+    (folder / 'metadata.json').write_text(json.dumps({**METADATA, 'provider': 'institution', 'source_url': 'https://college.example.edu/',
+                                                      'publication_approved': True}))
+    result = importer(workspace)
+    assert result.returncode != 0 and 'Only official' in result.stderr
+    assert scalar(url, 'SELECT count(*) FROM institutions') == 0

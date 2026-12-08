@@ -18,9 +18,12 @@ def import_directory(db, body):
     existing = {row.identifier: row for row in db.scalars(select(Institution).where(
         Institution.identifier.in_([item.identifier for item in body.records])).with_for_update())}
     sources = None
+    status = 'approved' if body.publication_approved else 'awaiting_permission'
     for item in body.records:
         # A missing university is left out so checksums of already imported rows stay identical (no false 'updated').
         values = {key: value for key, value in item.model_dump(mode='json').items() if not (key == 'university' and value is None)}
+        if body.publication_approved:  # only approved imports change the checksum, so existing checksums stay valid
+            values['publication_approved'] = True
         checksum = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
         row = existing.get(item.identifier)
         verified = item.verified_at.astimezone(timezone.utc).replace(tzinfo=None)
@@ -33,7 +36,7 @@ def import_directory(db, body):
         if row and row.last_verified_at == verified:
             raise ValueError('Conflicting directory facts at the same verification time')
         if row is None:
-            row = Institution(identifier=item.identifier, permission_status='awaiting_permission')
+            row = Institution(identifier=item.identifier, permission_status=status)
             db.add(row)
             counts['inserted'] += 1
         else:
@@ -44,7 +47,7 @@ def import_directory(db, body):
             for source in sources:
                 if source.config.get('institution_id') == row.id:
                     source.enabled = False
-            row.permission_status = 'awaiting_permission'
+            row.permission_status = status
         for key in ('name', 'state', 'district', 'city', 'category', 'university', 'country', 'external_id', 'website', 'event_urls'):
             setattr(row, key, getattr(item, key))
         row.website_verified_at = item.website_verified_at.astimezone(timezone.utc).replace(tzinfo=None) if item.website_verified_at else None
@@ -52,7 +55,7 @@ def import_directory(db, body):
         row.provenance = dict(provider=body.provider, source_url=body.source_url,
             license_reference=body.license_reference, reviewed_by=body.reviewed_by,
             website_evidence_url=item.website_evidence_url, checksum=checksum,
-            reuse_permitted=body.reuse_permitted, directory_publication_approved=False)
+            reuse_permitted=body.reuse_permitted, directory_publication_approved=body.publication_approved)
     db.flush()
     return counts
 

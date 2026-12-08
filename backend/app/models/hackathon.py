@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text, true
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text, func, true
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -62,3 +62,41 @@ class Hackathon(Base):
     is_published = Column(Boolean, nullable=False, server_default=true())
 
     organization = relationship("Organization")
+
+
+# Keep PostgreSQL search and directory indexes represented in ORM metadata so
+# Alembic's migration/model drift check sees the same schema as the migrations.
+Index(
+    "ix_hackathons_title_trgm",
+    Hackathon.title,
+    postgresql_using="gin",
+    postgresql_ops={"title": "gin_trgm_ops"},
+)
+Index(
+    "ix_hackathons_description_trgm",
+    Hackathon.description,
+    postgresql_using="gin",
+    postgresql_ops={"description": "gin_trgm_ops"},
+)
+Index(
+    "ix_hackathons_location_trgm",
+    Hackathon.location,
+    postgresql_using="gin",
+    postgresql_ops={"location": "gin_trgm_ops"},
+)
+Index(
+    "ix_hackathons_mode_trgm",
+    Hackathon.mode,
+    postgresql_using="gin",
+    postgresql_ops={"mode": "gin_trgm_ops"},
+)
+Index(
+    "ix_hackathons_state_start_date",
+    func.lower(Hackathon.state),
+    Hackathon.start_date,
+)
+Index(
+    "ix_hackathons_institution_start_date",
+    Hackathon.institution_id,
+    Hackathon.start_date,
+)

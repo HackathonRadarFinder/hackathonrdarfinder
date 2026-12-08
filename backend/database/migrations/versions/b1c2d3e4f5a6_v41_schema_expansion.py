@@ -6,9 +6,10 @@ Investors, funds, startups and investments already exist (INT-02): this migratio
 """
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 revision = 'b1c2d3e4f5a6'
-down_revision = 'b8c9d0e1f2a3'
+down_revision = 'd0e1f2a3b4c5'
 branch_labels = depends_on = None
 
 # ======================================================================
@@ -85,7 +86,7 @@ def _upgrade_jobs():
         sa.Column('location_text', sa.String(255)),
         sa.Column('remote_mode', sa.String(20)),                       # remote, hybrid, onsite
         sa.Column('compensation_text', sa.String(255)),                # only when published by the source
-        sa.Column('skills', sa.JSON()),
+        sa.Column('skills', sa.JSON().with_variant(postgresql.JSONB(), 'postgresql')),
         sa.Column('eligibility', sa.Text()),
         sa.Column('experience_min_years', sa.Integer()),
         sa.Column('experience_max_years', sa.Integer()),
@@ -106,9 +107,13 @@ def _upgrade_jobs():
     op.create_index('ix_jobs_canonical_url', 'jobs', ['canonical_url'])
     op.create_index('ix_jobs_active_window', 'jobs', ['archived_at', 'first_published_at'])
     op.create_index('ix_jobs_type_country', 'jobs', ['job_type', 'country', 'first_published_at'])
+    if op.get_bind().dialect.name == 'postgresql':  # JSONB containment (skills @> '["python"]') for the jobs filters
+        op.create_index('ix_jobs_skills_gin', 'jobs', ['skills'], postgresql_using='gin')
 
 
 def _downgrade_jobs():
+    if op.get_bind().dialect.name == 'postgresql':
+        op.drop_index('ix_jobs_skills_gin', table_name='jobs')
     op.drop_index('ix_jobs_type_country', table_name='jobs')
     op.drop_index('ix_jobs_active_window', table_name='jobs')
     op.drop_index('ix_jobs_canonical_url', table_name='jobs')
@@ -277,16 +282,15 @@ def _downgrade_platform():
 
 
 # ======================================================================
-# institutions: state/district indexes for the directory filters (AISHE import, NFR-06).
-# The university, country and external_id columns come from e9c14e460786 and are not added here.
+# institutions: district index for the directory filters (AISHE import, NFR-06).
+# The university, country and external_id columns come from e9c14e460786 and the case-insensitive
+# state/district index (ix_institutions_state_district) from d0e1f2a3b4c5, so neither is added here.
 # ======================================================================
 def _upgrade_directory():
     op.create_index('ix_institutions_district', 'institutions', ['district'])
-    op.create_index('ix_institutions_state_district', 'institutions', ['state', 'district'])
 
 
 def _downgrade_directory():
-    op.drop_index('ix_institutions_state_district', table_name='institutions')
     op.drop_index('ix_institutions_district', table_name='institutions')
 
 

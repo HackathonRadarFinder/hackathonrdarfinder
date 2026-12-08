@@ -1,6 +1,7 @@
 """Jobs and internships (SRS JOB-01..JOB-03)."""
 import uuid
 from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, Uuid
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
 from app.core.database import Base
 
@@ -37,7 +38,7 @@ class Job(Base):
     location_text = Column(String(255))
     remote_mode = Column(String(20))  # remote, hybrid, onsite
     compensation_text = Column(String(255))  # only when published by the source
-    skills = Column(JSON)
+    skills = Column(JSON().with_variant(JSONB(), 'postgresql'))
     eligibility = Column(Text)
     experience_min_years = Column(Integer)
     experience_max_years = Column(Integer)
@@ -53,3 +54,7 @@ class Job(Base):
     last_seen_at = Column(DateTime, nullable=False, server_default=func.now())
     last_checked_at = Column(DateTime, nullable=False, server_default=func.now())
     archived_at = Column(DateTime)
+
+
+# PostgreSQL-only GIN index for JSONB containment filters (skills @> ...). The migration skips it on SQLite.
+Index('ix_jobs_skills_gin', Job.skills, postgresql_using='gin')

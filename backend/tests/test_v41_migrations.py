@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 BACKEND = Path(__file__).resolve().parents[1]
-OLD_HEAD = 'b8c9d0e1f2a3'  # develop's head (hackathon list indexes) before the v4.1 migration
+OLD_HEAD = 'd0e1f2a3b4c5'  # develop's head (directory/event composite indexes) before the v4.1 migration
 FIRST_V41 = 'b1c2d3e4f5a6'
 NEW_TABLES = {'employers', 'jobs', 'source_evidence', 'entity_aliases', 'entity_alias_sources', 'entity_claims',
               'contacts', 'ingest_runs', 'alerts'}  # investors, funds, startups and investments already exist (INT-02)
@@ -86,7 +86,7 @@ def test_upgrade_downgrade_upgrade_keeps_existing_rows(url):
         assert tuple(c.execute(text('SELECT name, industry, country FROM startups')).one()) == ('Existing Startup', 'Fintech', 'India')
         assert tuple(c.execute(text('SELECT stage, announced_on FROM investments')).one()) == ('Seed', None)
         assert c.execute(text("SELECT university FROM institutions WHERE identifier='C-1'")).scalar() is None  # unknown, not guessed
-        assert {'ix_institutions_state', 'ix_institutions_district', 'ix_institutions_state_district'} <= {i['name'] for i in inspect(c).get_indexes('institutions')}
+        assert {'ix_institutions_state', 'ix_institutions_district'} <= {i['name'] for i in inspect(c).get_indexes('institutions')}
         assert NEW_HACKATHON_COLUMNS <= {col['name'] for col in inspect(c).get_columns('hackathons')}
     engine.dispose()
 
@@ -101,7 +101,7 @@ def test_upgrade_downgrade_upgrade_keeps_existing_rows(url):
             assert columns.isdisjoint({col['name'] for col in inspect(c).get_columns(table)})
         assert [tuple(r) for r in c.execute(text('SELECT id, name FROM investors'))] == [(1, 'Existing Investor')]
         assert c.execute(text('SELECT stage FROM investments')).scalar() == 'Seed'
-        assert {'ix_institutions_district', 'ix_institutions_state_district'}.isdisjoint({i['name'] for i in inspect(c).get_indexes('institutions')})
+        assert {'ix_institutions_district'}.isdisjoint({i['name'] for i in inspect(c).get_indexes('institutions')})
         assert 'university' in {col['name'] for col in inspect(c).get_columns('institutions')}  # added by e9c14e460786, not by this migration
     engine.dispose()
     migrate(url, 'upgrade', 'head')
@@ -113,7 +113,7 @@ def test_downgrade_minus_one_undoes_the_whole_v41_migration(url):
     engine = engine_for(url)
     with engine.connect() as c:
         assert NEW_TABLES.isdisjoint(inspect(c).get_table_names())
-        assert {'ix_institutions_district', 'ix_institutions_state_district'}.isdisjoint({i['name'] for i in inspect(c).get_indexes('institutions')})
+        assert {'ix_institutions_district'}.isdisjoint({i['name'] for i in inspect(c).get_indexes('institutions')})
         assert 'university' in {col['name'] for col in inspect(c).get_columns('institutions')}  # added by e9c14e460786, not by this migration
     engine.dispose()
     migrate(url, 'upgrade', '+1')
@@ -125,7 +125,16 @@ def test_models_and_migrations_have_no_drift(engine):
     from app import models  # noqa: F401  (registers every table on Base.metadata)
     from app.core.database import Base
     with engine.connect() as connection:
-        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []
+        # PostgreSQL-only indexes (their migrations are no-ops on SQLite); the PostgreSQL CI job checks them.
+        postgres_only = {'ix_hackathons_title_trgm', 'ix_hackathons_description_trgm', 'ix_hackathons_location_trgm',
+                         'ix_hackathons_mode_trgm', 'ix_institutions_country_state_district_category',
+                         'ix_institutions_state_district', 'ix_hackathons_state_start_date',
+                         'ix_hackathons_institution_start_date', 'ix_jobs_skills_gin'}
+
+        def include_object(obj, name, type_, reflected, compare_to):
+            return not (type_ == 'index' and name in postgres_only)
+        context = MigrationContext.configure(connection, opts={'include_object': include_object})
+        assert compare_metadata(context, Base.metadata) == []
 
 
 def _fails(engine, *objects):
