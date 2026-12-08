@@ -104,7 +104,12 @@ def main() -> None:
                 "ix_hackathons_state_start_date",
             )
 
-            # The compact CI fixture can make PostgreSQL prefer a sequential scan\n            # on cost alone. Disable sequential scans only for these four checks\n            # to verify that each pg_trgm GIN index is eligible and executable.\n            # Composite-index checks above run with the planner defaults.\n            connection.execute(text("SET LOCAL enable_seqscan = off"))\n            trigram_checks = {
+            # The compact CI fixture can make PostgreSQL prefer a sequential scan
+            # on cost alone. Disable sequential scans only for these four checks
+            # to verify that each pg_trgm GIN index is eligible and executable.
+            # Composite-index checks above run with the planner defaults.
+            connection.execute(text("SET LOCAL enable_seqscan = off"))
+            trigram_checks = {
                 "hackathon_title_trigram": ("title", "ix_hackathons_title_trgm"),
                 "hackathon_description_trigram": ("description", "ix_hackathons_description_trgm"),
                 "hackathon_location_trigram": ("location", "ix_hackathons_location_trgm"),
