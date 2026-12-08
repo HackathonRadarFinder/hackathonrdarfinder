@@ -8,6 +8,12 @@ branch_labels = depends_on = None
 
 
 def upgrade() -> None:
+    # pg_trgm and GIN operator classes are PostgreSQL-specific. Keep this
+    # migration a no-op on SQLite so the project's SQLite test suite can
+    # upgrade and downgrade the full Alembic history.
+    if op.get_bind().dialect.name != "postgresql":
+        return
+
     op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
 
     op.execute("""
@@ -32,6 +38,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_bind().dialect.name != "postgresql":
+        return
+
     op.execute("DROP INDEX IF EXISTS ix_hackathons_mode_trgm")
     op.execute("DROP INDEX IF EXISTS ix_hackathons_location_trgm")
     op.execute("DROP INDEX IF EXISTS ix_hackathons_description_trgm")
