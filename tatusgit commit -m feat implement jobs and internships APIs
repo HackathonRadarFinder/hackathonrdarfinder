@@ -121,4 +121,27 @@
  .../src/components/auth/ForgotPasswordForm.jsx     | Unmerged
  .../src/components/auth/ForgotPasswordForm.jsx     |  280 [32m+++++[m
  frontend/src/context/AuthProvider.jsx              | Unmerged
- front
+ frontend/src/context/AuthProvider.jsx              |   23 [32m+[m
+ frontend/src/platform.css                          | Unmerged
+ frontend/src/platform.css                          |   47 [32m+[m
+ frontend/src/services/apiClient.js                 | Unmerged
+ frontend/src/services/apiClient.js                 |   72 [32m++[m
+ frontend/tests/api.test.mjs                        | Unmerged
+ frontend/tests/api.test.mjs                        |   68 [32m++[m
+ frontend/tests/curated.acceptance.mjs              | Unmerged
+ frontend/tests/curated.acceptance.mjs              |    5 [32m+[m
+ frontend/tests/directory.browser.mjs               | Unmerged
+ frontend/tests/directory.browser.mjs               |    9 [32m+[m
+ scripts/backup-database.sh                         | Unmerged
+ scripts/disposable_pg_mvp.py                       | Unmerged
+ scripts/disposable_pg_mvp.py                       |  139 [32m+++[m
+ scripts/postgres_acceptance.py                     | Unmerged
+ scripts/postgres_acceptance.py                     |   56 [32m+[m
+ scripts/prepare_deployment.py                      | Unmerged
+ scripts/prepare_deployment.py                      |   72 [32m++[m
+ scripts/restore-database.sh                        | Unmerged
+ scripts/rollback-deployment.sh                     | Unmerged
+ scripts/run_actionlint.py                          | Unmerged
+ scripts/run_actionlint.py                          |   33 [32m+[m
+ scripts/verify-post-rollback.sh                    | Unmerged
+ 71 files changed, 5218 insertions(+), 2 deletions(-)
