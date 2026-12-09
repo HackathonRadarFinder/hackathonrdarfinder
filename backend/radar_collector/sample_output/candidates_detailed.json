@@ -1,0 +1,241 @@
+[
+  {
+    "title": "Hacknauts 2.0",
+    "organization": "Causmic Club",
+    "start_date": "2026-11-14T00:00:00",
+    "end_date": "2026-11-15T00:00:00",
+    "registration_deadline": "",
+    "start_date_utc": "",
+    "end_date_utc": "",
+    "location": "Ludhiana, India",
+    "city": "",
+    "state": "",
+    "country": "",
+    "local_timezone": "unknown",
+    "mode": "Offline",
+    "prize": "",
+    "description": "Date precision: day; 00:00 is a storage convention, not the announced event time. 24-hour hackathon with organizer review.",
+    "url": "https://hacknauts26.devfolio.co/",
+    "source": "Devfolio",
+    "scraped_at": "2026-12-09T10:37:14.643370+00:00",
+    "team_size": "2–4 members",
+    "themes": "",
+    "categories": [
+      "Other"
+    ],
+    "tags": [
+      "Other"
+    ],
+    "date_precision": "day",
+    "review_status": "needs_review",
+    "issues": "registration_deadline_unverified",
+    "source_hash": "6389937bcd47c1f97df4cfb8f34549dcca256e750c1b94a83dc5475ef99be40a",
+    "collection_mode": "offline_fixture",
+    "permission_reference": "",
+    "acquisition_evidence": "",
+    "field_provenance": {
+      "organization": {
+        "source": "Devfolio",
+        "source_url": "https://hacknauts26.devfolio.co/",
+        "source_field": "public_page_organizer_text",
+        "method": "html_text_extraction"
+      }
+    },
+    "organizer_contacts": {
+      "contact_name": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_designation": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_email": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_phone": {
+        "value": "unknown",
+        "source_field": "unknown"
+      }
+    }
+  },
+  {
+    "title": "DevNexus 2.0",
+    "organization": "",
+    "start_date": "2026-11-28T00:00:00",
+    "end_date": "2026-11-29T00:00:00",
+    "registration_deadline": "",
+    "start_date_utc": "",
+    "end_date_utc": "",
+    "location": "Kolkata, India",
+    "city": "",
+    "state": "",
+    "country": "",
+    "local_timezone": "unknown",
+    "mode": "Offline",
+    "prize": "",
+    "description": "Date precision: day; 00:00 is a storage convention, not the announced event time. Open innovation hackathon.",
+    "url": "https://devnexus2.devfolio.co/",
+    "source": "Devfolio",
+    "scraped_at": "2026-12-09T10:37:14.647893+00:00",
+    "team_size": "",
+    "themes": "",
+    "categories": [
+      "Open Innovation"
+    ],
+    "tags": [
+      "Open Innovation"
+    ],
+    "date_precision": "day",
+    "review_status": "needs_review",
+    "issues": "organization_missing; registration_deadline_unverified",
+    "source_hash": "d3fb081c353e98bc9683632ea49a1484a6c27ee349187314779a82e9f5175d52",
+    "collection_mode": "offline_fixture",
+    "permission_reference": "",
+    "acquisition_evidence": "",
+    "field_provenance": {},
+    "organizer_contacts": {
+      "contact_name": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_designation": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_email": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_phone": {
+        "value": "unknown",
+        "source_field": "unknown"
+      }
+    }
+  },
+  {
+    "title": "AI Product Hackathon",
+    "organization": "Product Space",
+    "start_date": "",
+    "end_date": "",
+    "registration_deadline": "",
+    "start_date_utc": "",
+    "end_date_utc": "",
+    "location": "",
+    "city": "",
+    "state": "",
+    "country": "",
+    "local_timezone": "unknown",
+    "mode": "Online",
+    "prize": "₹ 90,000",
+    "description": "Develop an AI product with project demonstrations during the event.",
+    "url": "https://unstop.com/o/1771427",
+    "source": "Unstop",
+    "scraped_at": "2026-12-09T10:37:14.649476+00:00",
+    "team_size": "1 - 2 Members",
+    "themes": "",
+    "categories": [
+      "Artificial Intelligence"
+    ],
+    "tags": [
+      "Artificial Intelligence"
+    ],
+    "date_precision": "unknown",
+    "review_status": "needs_review",
+    "issues": "event_start_date_unverified; registration_deadline_unverified",
+    "source_hash": "c10d60c353993a35853e73c8137b3af6545156c918b0bd29926d8076c1ab3843",
+    "collection_mode": "offline_fixture",
+    "permission_reference": "",
+    "acquisition_evidence": "",
+    "field_provenance": {
+      "organization": {
+        "source": "Unstop",
+        "source_url": "https://unstop.com/o/1771427",
+        "source_field": "public_page_organizer_text",
+        "method": "html_text_extraction"
+      }
+    },
+    "organizer_contacts": {
+      "contact_name": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_designation": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_email": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_phone": {
+        "value": "unknown",
+        "source_field": "unknown"
+      }
+    }
+  },
+  {
+    "title": "Data Analytics Hackathon",
+    "organization": "Gradient Learnings",
+    "start_date": "",
+    "end_date": "",
+    "registration_deadline": "",
+    "start_date_utc": "",
+    "end_date_utc": "",
+    "location": "",
+    "city": "",
+    "state": "",
+    "country": "",
+    "local_timezone": "unknown",
+    "mode": "Online",
+    "prize": "₹ 59,500",
+    "description": "Work with datasets to find useful insights, build visualizations, and submit an analysis.",
+    "url": "https://unstop.com/o/1754636",
+    "source": "Unstop",
+    "scraped_at": "2026-12-09T10:37:14.651768+00:00",
+    "team_size": "1 - 2 Members",
+    "themes": "",
+    "categories": [
+      "Data Science",
+      "Education"
+    ],
+    "tags": [
+      "Data Science",
+      "Education"
+    ],
+    "date_precision": "unknown",
+    "review_status": "needs_review",
+    "issues": "event_start_date_unverified; registration_deadline_unverified",
+    "source_hash": "61e4bcc9c3d4503f22341dbd6b4a7f42882d5a44309a1f78b549ef89f9dc8c24",
+    "collection_mode": "offline_fixture",
+    "permission_reference": "",
+    "acquisition_evidence": "",
+    "field_provenance": {
+      "organization": {
+        "source": "Unstop",
+        "source_url": "https://unstop.com/o/1754636",
+        "source_field": "public_page_organizer_text",
+        "method": "html_text_extraction"
+      }
+    },
+    "organizer_contacts": {
+      "contact_name": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_designation": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_email": {
+        "value": "unknown",
+        "source_field": "unknown"
+      },
+      "contact_phone": {
+        "value": "unknown",
+        "source_field": "unknown"
+      }
+    }
+  }
+]
