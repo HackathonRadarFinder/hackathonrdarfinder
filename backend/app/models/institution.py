@@ -6,6 +6,7 @@ from app.core.database import Base
 
 class Institution(Base):
     __tablename__ = 'institutions'
+    __table_args__ = (Index('ix_institutions_district', 'district'),)
     id = Column(Integer, primary_key=True)
     identifier = Column(String(120), unique=True, nullable=False)
     external_id = Column(String(120), index=True)

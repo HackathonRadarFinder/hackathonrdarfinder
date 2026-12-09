@@ -97,6 +97,87 @@ def _location_and_mode(item: dict) -> tuple[str, str]:
         location = "Online"
     return location, mode
 
+_PLACEHOLDERS = {"", "unknown", "n/a", "na", "none", "null", "nil", "-", "--", "not available"}
+
+
+def _valid_contact(field: str, value: str) -> bool:
+    if value.lower() in _PLACEHOLDERS:
+        return False
+    if field == "contact_email":
+        return re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value) is not None
+    if field == "contact_phone":
+        return sum(ch.isdigit() for ch in value) >= 7
+    return True
+
+def extract_organizer_contacts(item: Any) -> dict[str, Any]:
+    """Extract explicitly identified public organizer contact fields."""
+
+    source_url = (
+        item.get("seo_url")
+        or item.get("public_url")
+        or ""
+    ) if isinstance(item, dict) else ""
+
+    aliases = {
+        "contact_name": ("contactname", "organizername", "organisername"),
+        "contact_designation": (
+            "contactdesignation",
+            "organizerdesignation",
+            "organiserdesignation",
+        ),
+        "contact_email": (
+            "contactemail",
+            "organizeremail",
+            "organiseremail",
+            "businessemail",
+        ),
+        "contact_phone": (
+            "contactphone",
+            "organizerphone",
+            "organiserphone",
+            "contactnumber",
+            "organizercontactnumber",
+        ),
+    }
+
+    found = {}
+
+    def walk(value: Any, path: str = "") -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                current_path = f"{path}.{key}" if path else str(key)
+                normalized_key = re.sub(r"[^a-z]", "", str(key).lower())
+
+                for field, names in aliases.items():
+                    if normalized_key in names and isinstance(child, (str, int)):
+                        text_value = str(child).strip()
+                        if _valid_contact(field, text_value):
+                            found.setdefault(field, {
+                                "value": text_value,
+                                "source": "Unstop public event data",
+                                "source_url": source_url,
+                                "source_field": current_path,
+                                "method": "explicit_source_field",
+                            })
+
+                walk(child, current_path)
+
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                walk(child, f"{path}[{index}]")
+
+    walk(item)
+
+    for field in aliases:
+        found.setdefault(field, {
+            "value": "unknown",
+            "source": "Unstop public event data",
+            "source_url": source_url,
+            "source_field": "unknown",
+            "method": "not_found",
+        })
+
+    return found
 
 def normalise(item: Any, scraped_at: str) -> Optional[dict[str, Any]]:
     """Map one Unstop opportunity to the standard record. None if it has no title or URL."""
@@ -125,6 +206,7 @@ def normalise(item: Any, scraped_at: str) -> Optional[dict[str, Any]]:
         "url": url,
         "source": SOURCE,
         "scraped_at": scraped_at,
+        "organizer_contacts": extract_organizer_contacts(item),
     }
 
 

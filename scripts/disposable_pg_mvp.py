@@ -12,6 +12,7 @@ sys.path.insert(0, str(BACKEND))
 
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
 from app.core.database import engine
@@ -48,8 +49,9 @@ def main() -> None:
     command.upgrade(config, "head")
     with engine.connect() as connection:
         current = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        if current != "64a10204d996":
-            raise AssertionError(f"Expected migration head 64a10204d996, got {current}")
+        expected_head = ScriptDirectory.from_config(config).get_current_head()
+        if current != expected_head:
+            raise AssertionError(f"Expected migration head {expected_head}, got {current}")
     print("MIGRATION ROUND-TRIP: upgrade head -> downgrade base -> upgrade head: PASS")
 
     with engine.connect() as connection:
