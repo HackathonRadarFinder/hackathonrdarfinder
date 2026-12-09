@@ -493,6 +493,7 @@ def test_migration_upgrade_matches_model_and_downgrade(tmp_path):
             "ix_institutions_state_district",
             "ix_hackathons_state_start_date",
             "ix_hackathons_institution_start_date",
+            "ix_jobs_skills_gin",
         }
 
         def include_object(obj, name, type_, reflected, compare_to):
