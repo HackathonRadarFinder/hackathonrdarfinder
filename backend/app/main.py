@@ -88,7 +88,14 @@ def readiness_check():
     """Readiness requires database connectivity and every shipped migration."""
     from app.core.database import engine
     from app.services.readiness import check_readiness
-    return check_readiness(engine)
+    result = check_readiness(engine)
+    from app.api.routes.health import build_health_report, worker_freshness_required
+    if worker_freshness_required():
+        report = build_health_report(engine)
+        if report["status"] != "healthy":
+            raise AppException(code="WORKER_NOT_READY", message="Background worker is not healthy.", status_code=503)
+        result["workers"] = report["workers"]
+    return result
 
 
 # Rate limiting runs inside request_context_middleware (registered below) so

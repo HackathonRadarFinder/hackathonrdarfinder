@@ -41,7 +41,7 @@ services:
     restart: unless-stopped
     ports: ["127.0.0.1:${HTTP_PORT:-8080}:8080"]
     depends_on:
-      backend: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
     security_opt: [no-new-privileges:true]
     healthcheck:
       test: [CMD, wget, -qO-, http://127.0.0.1:8080/health]
@@ -60,7 +60,7 @@ services:
     command: [python, -m, workers.discovery, --watch, --allow-live]
     volumes: [production_snapshots:/app/collector-data]
     depends_on:
-      backend: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
     healthcheck:
       test: [CMD, python, -c, "import pathlib,time; assert time.time()-float(pathlib.Path('/tmp/collector-heartbeat').read_text())<900"]
       interval: 30s
