@@ -48,8 +48,8 @@ def main() -> None:
     command.upgrade(config, "head")
     with engine.connect() as connection:
         current = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        if current != "d0e1f2a3b4c5":
-            raise AssertionError(f"Expected migration head d0e1f2a3b4c5, got {current}")
+        if current != "64a10204d996":
+            raise AssertionError(f"Expected migration head 64a10204d996, got {current}")
     print("MIGRATION ROUND-TRIP: upgrade head -> downgrade base -> upgrade head: PASS")
 
     with engine.connect() as connection:
