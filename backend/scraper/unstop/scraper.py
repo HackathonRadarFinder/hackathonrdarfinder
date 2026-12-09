@@ -97,10 +97,20 @@ def _location_and_mode(item: dict) -> tuple[str, str]:
         location = "Online"
     return location, mode
 
+_PLACEHOLDERS = {"", "unknown", "n/a", "na", "none", "null", "nil", "-", "--", "not available"}
+
+
+def _valid_contact(field: str, value: str) -> bool:
+    if value.lower() in _PLACEHOLDERS:
+        return False
+    if field == "contact_email":
+        return re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value) is not None
+    if field == "contact_phone":
+        return sum(ch.isdigit() for ch in value) >= 7
+    return True
 
 def extract_organizer_contacts(item: Any) -> dict[str, Any]:
     """Extract explicitly identified public organizer contact fields."""
-    import re
 
     source_url = (
         item.get("seo_url")
@@ -141,7 +151,7 @@ def extract_organizer_contacts(item: Any) -> dict[str, Any]:
                 for field, names in aliases.items():
                     if normalized_key in names and isinstance(child, (str, int)):
                         text_value = str(child).strip()
-                        if text_value and text_value.lower() != "unknown":
+                        if _valid_contact(field, text_value):
                             found.setdefault(field, {
                                 "value": text_value,
                                 "source": "Unstop public event data",

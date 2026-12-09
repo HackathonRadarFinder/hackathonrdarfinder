@@ -137,7 +137,7 @@ def classify_categories(title: str, description: str) -> list[str]:
         "Sustainability": ("sustainability", "climate", "environment"),
         "Healthcare": ("healthcare", "medical", "health tech"),
         "Agriculture": ("agriculture", "farming", "agritech"),
-        "Education": ("education", "edtech", "learning"),
+        "Education": ("education", "edtech", "e-learning"),
         "Open Innovation": ("innovation", "open innovation"),
     }
 
@@ -321,21 +321,20 @@ def parse_event(url: str, html: str, *, observed_at: str | None = None) -> dict:
         }
 
     # Do not invent exact times when only calendar dates are available.
-    row["start_date_utc"] = (
-        normalize_utc(row["start_date"], row["local_timezone"])
-        if row["date_precision"] != "day" else ""
-    )
-    row["end_date_utc"] = (
-        normalize_utc(row["end_date"], row["local_timezone"])
-        if row["date_precision"] != "day" else ""
-    )
+    # normalize_utc already returns "" unless a valid timezone is known.
+    row["start_date_utc"] = normalize_utc(row["start_date"], row["local_timezone"])
+    row["end_date_utc"] = normalize_utc(row["end_date"], row["local_timezone"])
 
     # Keep contacts unknown unless verified from public source information.
     row["organizer_contacts"] = {
-        "contact_name": {"value": "unknown", "source_field": "unknown"},
-        "contact_designation": {"value": "unknown", "source_field": "unknown"},
-        "contact_email": {"value": "unknown", "source_field": "unknown"},
-        "contact_phone": {"value": "unknown", "source_field": "unknown"},
+        field: {
+            "value": "unknown",
+            "source": source,
+            "source_url": row["url"],
+            "source_field": "unknown",
+            "method": "not_found",
+        }
+        for field in ("contact_name", "contact_designation", "contact_email", "contact_phone")
     }
 
 
