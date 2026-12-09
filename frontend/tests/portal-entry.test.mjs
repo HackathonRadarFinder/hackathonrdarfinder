@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const root = readFileSync(new URL('../src/Root.jsx', import.meta.url), 'utf8');
 const live = readFileSync(new URL('../src/LivePlatform.jsx', import.meta.url), 'utf8');
+const jobsPortal = readFileSync(new URL('../src/pages/JobsPortal.jsx', import.meta.url), 'utf8');
 
 test('production portal never loads the fictional demo bundle', () => {
   assert.match(root, /import\(['"]\.\/App\.jsx['"]\)/);
@@ -49,13 +50,19 @@ test('investor directory and detail expose only supported portfolio filters', ()
   assert.match(live, /api\.investor\(id, filters, signal\)/);
 });
 
-test('Jobs and Internships preserve the search and explain that no listings API exists', () => {
-  assert.match(live, /new URLSearchParams\(search\)\.get\('q'\)/);
-  assert.match(live, /Listings are not available yet/);
-  assert.match(live, /current backend does not provide/);
-  assert.match(live, /<OpportunityDirectory title="Jobs" \/>/);
-  assert.match(live, /<OpportunityDirectory title="Internships" \/>/);
-  assert.doesNotMatch(live, /Browse (jobs|internships) <UnknownBadge/);
+test('Jobs and Internships use JobsPortal and clearly state the API limitation', () => {
+  assert.match(live, /Route path="\/jobs" element=\{<JobsPortal type="jobs" \/>}/);
+  assert.match(live, /Route path="\/internships" element=\{<JobsPortal type="internships" \/>}/);
+  assert.match(jobsPortal, /Listings are not available yet\. The current backend does not provide Jobs or Internships APIs\./);
+  assert.doesNotMatch(jobsPortal, /\bapi\.(jobs|internships)\b/);
+  assert.doesNotMatch(jobsPortal, /jobs-card|listings\.map/);
+});
+
+test('JobsPortal initializes its keyword from q and GlobalSearch preserves q in both destinations', () => {
+  assert.match(jobsPortal, /searchParams\.get\('q'\)/);
+  assert.match(jobsPortal, /role: query/);
+  assert.match(live, /to=\{`\/jobs\?q=\$\{encodeURIComponent\(query\.trim\(\)\)\}`\}/);
+  assert.match(live, /to=\{`\/internships\?q=\$\{encodeURIComponent\(query\.trim\(\)\)\}`\}/);
 });
 
 test('Unknown is used consistently for missing entity values and common placeholder strings', () => {

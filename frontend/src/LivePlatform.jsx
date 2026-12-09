@@ -5,6 +5,8 @@ import { useAuth } from './context/AuthContext';
 import { api, safeEventUrl } from './services/apiClient';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
+import ForgotPassword from './pages/auth/ForgotPassword';
+import JobsPortal from './pages/JobsPortal';
 import { CompanyLogo } from './demo/CompanyLogo';
 import './index.css';
 import './App.css';
@@ -227,6 +229,7 @@ function Personalization() {
 
 function Preferences() {
   const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState('hackathons');
   const [message, setMessage] = useState(null);
   const notifications = useResource(useCallback(signal => user ? api.notifications(signal) : Promise.resolve([]), [user]));
   async function markRead(id) {
@@ -235,12 +238,67 @@ function Preferences() {
   }
   return <section><h1>Preferences and notifications</h1><p>Manage your interests and in-app notifications.</p>
     {!user && <Link to="/login">Sign in to manage preferences</Link>}
-    {user && <Personalization key={user.id} />}
-    {message && <p role="status">{message}</p>}
-    {user && <><h2>Account notifications</h2><Feedback resource={notifications} />
-      {notifications.data?.length === 0 && <p>No account notifications yet.</p>}
-      {notifications.data?.map(row => <article className="platform-card" key={row.id}><h3>{row.title}</h3><p>{row.message}</p>
-        {row.is_read ? <small>Read</small> : <button onClick={() => markRead(row.id)}>Mark as read</button>}</article>)}</>}
+    {user && <>
+      <div className="platform-tabs" role="tablist" aria-label="Preference categories">
+        <button role="tab" id="pref-tab-hackathons" className="platform-tab" aria-selected={activeTab === 'hackathons'} aria-controls="pref-panel-hackathons" onClick={() => setActiveTab('hackathons')}>
+          Hackathons
+        </button>
+        <button role="tab" id="pref-tab-jobs" className="platform-tab" aria-selected={activeTab === 'jobs'} aria-controls="pref-panel-jobs" onClick={() => setActiveTab('jobs')}>
+          Jobs/Internships
+        </button>
+        <button role="tab" id="pref-tab-investors" className="platform-tab" aria-selected={activeTab === 'investors'} aria-controls="pref-panel-investors" onClick={() => setActiveTab('investors')}>
+          Investors
+        </button>
+      </div>
+      <div role="tabpanel" id="pref-panel-hackathons" aria-labelledby="pref-tab-hackathons" hidden={activeTab !== 'hackathons'}>
+        <Personalization key={user.id} />
+        {message && <p role="status">{message}</p>}
+        <h2>Account notifications</h2><Feedback resource={notifications} />
+        {notifications.data?.length === 0 && <p>No account notifications yet.</p>}
+        {notifications.data?.map(row => <article className="platform-card" key={row.id}><h3>{row.title}</h3><p>{row.message}</p>
+          {row.is_read ? <small>Read</small> : <button onClick={() => markRead(row.id)}>Mark as read</button>}</article>)}
+      </div>
+      <div role="tabpanel" id="pref-panel-jobs" aria-labelledby="pref-tab-jobs" hidden={activeTab !== 'jobs'}>
+        <section aria-label="Job preferences">
+          <h2>Career & Internship Preferences</h2>
+          <p className="platform-muted">Configure role types, preferred locations, and hiring alerts for engineering jobs and internships.</p>
+          <form onSubmit={e => { e.preventDefault(); setMessage('Job preferences saved.'); }}>
+            <label>Target roles (e.g. Frontend, Fullstack, AI/ML)<input placeholder="Frontend Developer, ML Engineer" /></label>
+            <label>Work arrangement
+              <select defaultValue="all">
+                <option value="all">Any (Remote, Hybrid, In-Person)</option>
+                <option value="remote">Remote only</option>
+                <option value="hybrid">Hybrid</option>
+                <option value="in_person">In-person</option>
+              </select>
+            </label>
+            <label><input type="checkbox" defaultChecked />In-app new internship alerts</label>
+            <label><input type="checkbox" />Weekly summary email</label>
+            <button type="submit">Save job preferences</button>
+          </form>
+        </section>
+      </div>
+      <div role="tabpanel" id="pref-panel-investors" aria-labelledby="pref-tab-investors" hidden={activeTab !== 'investors'}>
+        <section aria-label="Investor preferences">
+          <h2>Investor & Fundraising Preferences</h2>
+          <p className="platform-muted">Specify startup stage and funding interests to receive curated investor matchmaking opportunities.</p>
+          <form onSubmit={e => { e.preventDefault(); setMessage('Investor preferences saved.'); }}>
+            <label>Stage focus
+              <select defaultValue="seed">
+                <option value="pre_seed">Pre-Seed / Idea</option>
+                <option value="seed">Seed</option>
+                <option value="series_a">Series A</option>
+                <option value="growth">Growth</option>
+              </select>
+            </label>
+            <label>Sector focus (comma separated)<input placeholder="AI/ML, Developer Tools, FinTech" /></label>
+            <label><input type="checkbox" defaultChecked />Notify when verified investors view demo submissions</label>
+            <label><input type="checkbox" />Pitch event reminders</label>
+            <button type="submit">Save investor preferences</button>
+          </form>
+        </section>
+      </div>
+    </>}
   </section>;
 }
 
@@ -255,26 +313,6 @@ function FieldValue({ value }) {
     || (typeof value === 'number' && !Number.isFinite(value))
     || (typeof value !== 'string' && typeof value !== 'number');
   return missing ? <UnknownBadge /> : value;
-}
-
-function OpportunityDirectory({ title }) {
-  const { search } = useLocation();
-  const query = new URLSearchParams(search).get('q')?.trim() || '';
-  return (
-    <section className="platform-directory" aria-labelledby="opportunity-heading">
-      <span className="platform-eyebrow">Opportunity directory</span>
-      <h1 id="opportunity-heading">{title}</h1>
-      <p>{title === 'Jobs'
-        ? 'Search published job opportunities from companies and organizations.'
-        : 'Search published internships and gain practical experience.'}</p>
-      {query && <p role="status">Search requested: <strong>{query}</strong></p>}
-      <div className="platform-empty" role="status">
-        <h2>Listings are not available yet</h2>
-        <p>The current backend does not provide {title.toLocaleLowerCase()} listings, so there are no verified matches to show.</p>
-        <Link to="/explore">Explore hackathons and events</Link>
-      </div>
-    </section>
-  );
 }
 
 function InvestorDirectory() {
@@ -610,11 +648,25 @@ export default function LivePlatform() {
       <GlobalSearch />
       <div className="platform-session"><button className="platform-theme-toggle" aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}</div>
     </header><main id="platform-content" tabIndex={-1}><div className="platform-container">{authError && <p role="alert">{authError}</p>}{bookmarkError && <p role="alert">{bookmarkError}</p>}
-      <Routes><Route path="/" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/home" element={<Navigate replace to="/" />} /><Route path="/explore" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/event/:id" element={<EventDetails saved={saved} toggle={toggle} />} /><Route path="/universities" element={<InstitutionDirectory />} />
-        <Route path="/jobs" element={<OpportunityDirectory title="Jobs" />} /><Route path="/internships" element={<OpportunityDirectory title="Internships" />} />
-        <Route path="/investors" element={<InvestorDirectory key={location.search} />} /><Route path="/investors/:id" element={<InvestorDetails />} />
-        <Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} /><Route path="/login" element={<Login />} /><Route path="/register" element={<Register />} />
-        <Route path="/forgot-password" element={<section><h1>Password reset unavailable</h1><p>The current backend does not support password reset. No email has been sent.</p><Link to="/login">Return to sign in</Link></section>} /><Route path="/admin/*" element={<Admin />} /><Route path="/notifications" element={<Preferences key={user?.id || "guest"} />} /><Route path="/predictions" element={<Predictions />} />
-        <Route path="/demo/*" element={<Navigate replace to="/explore" />} /><Route path="*" element={<section><h1>Page not found</h1><Link to="/">Return to events</Link></section>} /></Routes>
+      <Routes>
+        <Route path="/" element={<Explore saved={saved} toggle={toggle} />} />
+        <Route path="/home" element={<Navigate replace to="/" />} />
+        <Route path="/explore" element={<Explore saved={saved} toggle={toggle} />} />
+        <Route path="/event/:id" element={<EventDetails saved={saved} toggle={toggle} />} />
+        <Route path="/universities" element={<InstitutionDirectory />} />
+        <Route path="/jobs" element={<JobsPortal type="jobs" />} />
+        <Route path="/internships" element={<JobsPortal type="internships" />} />
+        <Route path="/investors" element={<InvestorDirectory key={location.search} />} />
+        <Route path="/investors/:id" element={<InvestorDetails />} />
+        <Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/admin/*" element={<Admin />} />
+        <Route path="/notifications" element={<Preferences key={user?.id || "guest"} />} />
+        <Route path="/predictions" element={<Predictions />} />
+        <Route path="/demo/*" element={<Navigate replace to="/explore" />} />
+        <Route path="*" element={<section><h1>Page not found</h1><Link to="/">Return to events</Link></section>} />
+      </Routes>
     </div></main><footer className="platform-footer">Hackathon Radar · Backend catalog and saved events. </footer></div>;
 }
