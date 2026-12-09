@@ -13,6 +13,7 @@ import sys
 import time
 import uuid
 import xml.etree.ElementTree as ET
+from urllib.parse import unquote, urlsplit
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +22,34 @@ ROOT = Path(__file__).resolve().parents[1]
 def docker(*args, env=None):
     result = subprocess.run(['docker', *args], capture_output=True, text=True, env=env, timeout=300)
     if result.returncode:
-        raise RuntimeError('Docker operation failed: ' + args[0])
+        secret_markers = ('PASSWORD', 'PASSWD', 'SECRET', 'TOKEN', 'CREDENTIAL', 'PRIVATE_KEY', 'API_KEY')
+        secret_values = set()
+        command_environment = os.environ if env is None else env
+        for key, value in command_environment.items():
+            if not value:
+                continue
+            value = str(value)
+            if any(marker in key.upper() for marker in secret_markers) or 'URL' in key.upper():
+                secret_values.add(value)
+            if '://' in value:
+                try:
+                    url_password = urlsplit(value).password
+                except ValueError:
+                    url_password = None
+                if url_password:
+                    secret_values.add(url_password)
+                    secret_values.add(unquote(url_password))
+
+        def redact(text):
+            for secret in sorted(secret_values, key=len, reverse=True):
+                text = text.replace(secret, '[REDACTED]')
+            return text
+
+        stderr = redact(result.stderr or '')
+        stdout = redact(result.stdout or '')
+        raise RuntimeError(
+            f'Docker operation {args[0]!r} failed with exit code {result.returncode}.\n'
+            f'stderr:\n{stderr}\nstdout:\n{stdout}')
     return result.stdout.strip()
 
 
@@ -187,13 +215,28 @@ def main():
                    args.backend_image, 'python', '-m', 'workers.railway_collector')
             assert json.loads(collector_result) == {'enabled': False, 'executed': False}
             report['collector_mount_init_privilege_drop_disabled_collection'] = 'passed'
-            browser = subprocess.run(['node', 'tests/postgres.browser.mjs'], cwd=ROOT / 'frontend',
-                env=dict(os.environ, RADAR_ACCEPTANCE_UI=ui_base, RADAR_ACCEPTANCE_RUN_ID=run_id,
+            browser = subprocess.run(
+                ['node', 'tests/postgres.browser.mjs'],
+                cwd=ROOT / 'frontend',
+                env=dict(os.environ, RADAR_ACCEPTANCE_UI=ui_base,
+                         RADAR_ACCEPTANCE_RUN_ID=run_id,
                          RADAR_ACCEPTANCE_ARTIFACT=str(output / 'container-browser')),
-                capture_output=True, text=True, timeout=120)
-            (output / 'container-browser.log').write_text(browser.stdout + '\n' + browser.stderr, encoding='utf-8')
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                timeout=120
+            )
+            browser_log = (browser.stdout or '') + '\n' + (browser.stderr or '')
+            (output / 'container-browser.log').write_text(browser_log, encoding='utf-8')
+            print("\n===== CONTAINER BROWSER ACCEPTANCE LOG =====", flush=True)
+            print(browser_log, flush=True)
+            print("===== END BROWSER ACCEPTANCE LOG =====\n", flush=True)
             if browser.returncode:
-                raise RuntimeError('Built-image PostgreSQL browser acceptance failed')
+                raise RuntimeError(
+                    f'Built-image PostgreSQL browser acceptance failed '
+                    f'(exit code {browser.returncode}). '
+                    f'Logs: {output / "container-browser.log"}')
             report['built_image_health_and_events'] = 'passed'
             report['container_browser'] = 'passed'
             report['image_ids'] = {'backend': backend_info['Image'], 'frontend': frontend_info['Image']}
