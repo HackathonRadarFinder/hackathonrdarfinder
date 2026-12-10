@@ -526,10 +526,13 @@ def collect(approval: dict, seeds: Path, out: Path, *, discover: bool, max_pages
                 fixture = offline / (hashlib.sha256(url.encode()).hexdigest()[:16] + ".html")
                 # Preserve source line endings: read_text() normalizes CRLF and
                 # would hash different bytes from the evidence file on Windows.
-                html = fixture.read_bytes().decode("utf-8")
+                raw_html = fixture.read_bytes()
+                html = raw_html.decode("utf-8")
             else:
                 html = client.fetch(url)
             row = parse_event(url, html)
+            if offline:
+                row["source_hash"] = hashlib.sha256(raw_html).hexdigest()
             row["collection_mode"] = "offline_fixture" if offline else "live_public"
             if not offline:
                 row["permission_reference"] = compact(approval.get(source, {}).get("basis"))
