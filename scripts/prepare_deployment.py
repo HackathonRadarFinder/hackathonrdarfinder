@@ -45,6 +45,7 @@ def validate_platform(env):
         raise ValueError("Set DATABASE_URL to the Supabase PostgreSQL connection string")
     if parse_qs(database.query).get("sslmode") != ["require"]:
         raise ValueError("DATABASE_URL must require TLS (sslmode=require)")
+    alert = public_https_host(env.get("MAINTAINER_ALERT_WEBHOOK_URL"), "MAINTAINER_ALERT_WEBHOOK_URL")
     if len(env.get("SECRET_KEY") or "") < 32:
         raise ValueError("Set SECRET_KEY to at least 32 characters")
     if env.get("ENVIRONMENT") != "production" or env.get("DEBUG", "false").lower() != "false":
@@ -62,6 +63,7 @@ def validate_platform(env):
         raise ValueError("WORKER_MAX_AGE_SECONDS must be at least twice INGESTION_INTERVAL_SECONDS")
     return {"platform_configuration_valid": True, "render_backend_host": render,
             "cloudflare_frontend_host": cloudflare, "supabase_tls_required": True,
+            "maintainer_alerts_configured": bool(alert),
             "ingestion_interval_seconds": interval, "worker_max_age_seconds": max_age}
 
 

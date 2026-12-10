@@ -1,12 +1,18 @@
 # Alerts and coverage
 
-The example Prometheus ConfigMap includes RadarEndpointUnavailable and
-RadarProbeExporterUnavailable executable rules. Both require an externally
-managed Prometheus and blackbox exporter. They have not been exercised live.
+The discovery worker sends a sanitized webhook notification after a failed
+pass when `MAINTAINER_ALERT_WEBHOOK_URL` is configured. The Render Cron service
+requires this HTTPS setting; webhook delivery itself must be verified by the
+operator.
 
-Investigate failed probes through deployment events, pod status and approved
-logs; distinguish an unreachable exporter from an unhealthy HTTP target.
-Database readiness, application 5xx rate, restarts, CPU/memory pressure and
-backup freshness remain proposed alert coverage. They require exporters,
-kube-state-metrics/metrics collection and tested Alertmanager routing. See
-PR #70 and docs/operations/monitoring.md; do not describe proposals as active alerts.
+Monitor `/api/v1/health` or `/ready` for a 503. These probes report database
+availability and the most recent discovery run; readiness enforces worker
+freshness when `WORKER_FRESHNESS_REQUIRED=true`. The Render web service uses
+`/ready` as its health check.
+
+The example Prometheus ConfigMap includes RadarEndpointUnavailable and
+RadarProbeExporterUnavailable rules, but requires externally managed
+Prometheus, a blackbox exporter, and tested Alertmanager routing. Database
+readiness, application 5xx rate, restarts, CPU/memory pressure, and backup
+freshness still require that external monitoring stack and are not represented
+as active alerts here.

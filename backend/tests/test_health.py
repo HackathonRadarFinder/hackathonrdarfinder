@@ -95,6 +95,68 @@ def test_api_health_reports_worker_freshness_and_alerts_when_stale(tmp_path, mon
         engine.dispose()
 
 
+def test_api_health_fails_for_recent_failed_worker_run(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    engine = _health_engine(tmp_path, monkeypatch)
+    try:
+        _record_run(engine, datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=5), status='failed')
+        response = client.get('/api/v1/health')
+        assert response.status_code == 503
+        assert response.json()['status'] == 'degraded'
+        assert response.json()['workers']['status'] == 'failed'
+    finally:
+        engine.dispose()
+
+
+def test_api_health_uses_scheduler_heartbeat_when_no_source_is_due(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+    from sqlalchemy import insert
+    from app.models.discovery import WorkerHeartbeat
+
+    engine = _health_engine(tmp_path, monkeypatch)
+    WorkerHeartbeat.__table__.create(engine, checkfirst=True)
+    try:
+        with engine.begin() as connection:
+            connection.execute(insert(WorkerHeartbeat).values(
+                worker_name='discovery', status='healthy', updated_at=datetime.now(timezone.utc).replace(tzinfo=None)))
+        response = client.get('/api/v1/health')
+        assert response.status_code == 200
+        assert response.json()['workers']['status'] == 'fresh'
+        assert response.json()['workers']['last_run_status'] == 'healthy'
+    finally:
+        engine.dispose()
+
+
+def test_readiness_requires_a_healthy_worker_when_configured(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import text
+
+    engine = _health_engine(tmp_path, monkeypatch)
+    monkeypatch.setenv('WORKER_FRESHNESS_REQUIRED', 'true')
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    try:
+        config = Config()
+        config.set_main_option('script_location', str(Path(__file__).resolve().parents[1] / 'database/migrations'))
+        head = ScriptDirectory.from_config(config).get_current_head()
+        with engine.begin() as connection:
+            connection.execute(text('CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)'))
+            connection.execute(text('INSERT INTO alembic_version VALUES (:head)'), {'head': head})
+        _record_run(engine, now - timedelta(minutes=5))
+        ready = client.get('/ready')
+        assert ready.status_code == 200
+        assert ready.json()['workers']['status'] == 'fresh'
+
+        _record_run(engine, datetime.now(timezone.utc).replace(tzinfo=None), status='failed')
+        failed = client.get('/ready')
+        assert failed.status_code == 503
+        assert failed.json()['code'] == 'WORKER_NOT_READY'
+    finally:
+        engine.dispose()
+
+
 def test_api_health_fails_when_database_is_unavailable(monkeypatch):
     from sqlalchemy import create_engine
     from app.core import database

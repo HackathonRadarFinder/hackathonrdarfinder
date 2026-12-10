@@ -1,0 +1,50 @@
+services:
+  - type: web
+    name: hackathon-radar-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    preDeployCommand: python -m alembic upgrade head
+    healthCheckPath: /ready
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: WORKER_FRESHNESS_REQUIRED
+        value: "true"
+      - key: WORKER_MAX_AGE_SECONDS
+        value: "7200"
+
+  - type: cron
+    name: hackathon-radar-hourly-discovery
+    runtime: docker
+    plan: starter
+    schedule: "0 * * * *"
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: python -m workers.discovery --allow-live --batch-size 10
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: DISCOVERY_ENABLED
+        value: "true"
+      - key: COLLECTOR_RAW_DATA_DIR
+        value: /app/collector-data/raw
+      - key: INGESTION_INTERVAL_SECONDS
+        value: "3600"
+      - key: WORKER_MAX_AGE_SECONDS
+        value: "7200"
+      - key: MAINTAINER_ALERT_WEBHOOK_URL
+        sync: false

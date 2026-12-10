@@ -2,7 +2,7 @@
 
 The plain `/health` route in `app.main` stays a cheap liveness probe for the
 platform. This route (`/api/v1/health`) additionally checks the database and
-how recently a background worker finished a discovery run, and answers 503 when
+the scheduler heartbeat or most recent discovery run, and answers 503 when
 either check fails so an external monitor can alert on the status code alone.
 """
 from datetime import datetime, timezone
@@ -46,7 +46,7 @@ def database_status(engine):
 
 def worker_status(engine, now):
     """Report the most recent finished discovery run and whether it is fresh."""
-    from app.models.discovery import DiscoveryRun
+    from app.models.discovery import DiscoveryRun, WorkerHeartbeat
 
     max_age = worker_max_age_seconds()
     report = {
@@ -56,6 +56,27 @@ def worker_status(engine, now):
         "age_seconds": None,
         "max_age_seconds": max_age,
     }
+    try:
+        with engine.connect() as connection:
+            heartbeat = connection.execute(
+                select(WorkerHeartbeat.status, WorkerHeartbeat.updated_at)
+                .where(WorkerHeartbeat.worker_name == 'discovery')
+            ).first()
+    except SQLAlchemyError:
+        heartbeat = None
+    if heartbeat is not None:
+        heartbeat_status, updated_at = heartbeat
+        if updated_at.tzinfo is None:
+            updated_at = updated_at.replace(tzinfo=timezone.utc)
+        age = max(0, int((now - updated_at).total_seconds()))
+        report.update(
+            status=("failed" if heartbeat_status == "failed"
+                    else "fresh" if age <= max_age else "stale"),
+            last_run_at=updated_at.isoformat(),
+            last_run_status=heartbeat_status,
+            age_seconds=age,
+        )
+        return report
     try:
         with engine.connect() as connection:
             row = connection.execute(
@@ -73,7 +94,8 @@ def worker_status(engine, now):
         finished_at = finished_at.replace(tzinfo=timezone.utc)
     age = max(0, int((now - finished_at).total_seconds()))
     report.update(
-        status="fresh" if age <= max_age else "stale",
+        status=("failed" if last_status in {"failed", "interrupted"}
+            else "fresh" if age <= max_age else "stale"),
         last_run_at=finished_at.isoformat(),
         last_run_status=last_status,
         age_seconds=age,
@@ -90,7 +112,7 @@ def build_health_report(engine, now=None):
         else {"status": "unknown", "last_run_at": None, "last_run_status": None,
               "age_seconds": None, "max_age_seconds": worker_max_age_seconds()}
     )
-    workers_failing = workers["status"] == "stale" or (
+    workers_failing = workers["status"] in {"stale", "failed"} or (
         workers["status"] == "unknown" and worker_freshness_required()
     )
     if database != "connected":

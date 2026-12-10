@@ -25,6 +25,14 @@ class DiscoveryRun(Base):
     metrics = Column(JSON, nullable=False, default=dict)
 
 
+class WorkerHeartbeat(Base):
+    __tablename__ = 'worker_heartbeats'
+    worker_name = Column(String(100), primary_key=True)
+    status = Column(String(32), nullable=False)
+    updated_at = Column(DateTime, nullable=False)
+    error_code = Column(String(64))
+
+
 class DiscoveryLock(Base):
     __tablename__ = 'discovery_lock'
     id = Column(Integer, primary_key=True)
