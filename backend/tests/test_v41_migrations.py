@@ -109,7 +109,7 @@ def test_upgrade_downgrade_upgrade_keeps_existing_rows(url):
 
 def test_downgrade_minus_one_undoes_the_whole_v41_migration(url):
     migrate(url, 'upgrade', 'head')
-    migrate(url, 'downgrade', '-1')
+    migrate(url, 'downgrade', OLD_HEAD)
     engine = engine_for(url)
     with engine.connect() as c:
         assert NEW_TABLES.isdisjoint(inspect(c).get_table_names())
