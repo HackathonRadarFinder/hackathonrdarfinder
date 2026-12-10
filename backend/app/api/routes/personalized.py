@@ -1,5 +1,5 @@
 """Private account preference storage and transparent catalog matching."""
-from typing import Annotated
+from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from sqlalchemy.orm import Session
@@ -18,8 +18,12 @@ class DiscoveryPreferences(BaseModel):
     preferred_mode: str = Field(default='', max_length=50)
     interests: str = Field(default='', max_length=255)
     in_app_reminders: StrictBool = True
+    skills: str = Field(default='', max_length=255)
+    preferred_roles: str = Field(default='', max_length=255)
+    remote_preference: Literal['', 'remote', 'hybrid', 'onsite'] = ''
+    preferred_job_type: Literal['', 'job', 'internship'] = ''
 
-    @field_validator('preferred_location', 'preferred_mode', 'interests')
+    @field_validator('preferred_location', 'preferred_mode', 'interests', 'skills', 'preferred_roles')
     @classmethod
     def text_without_controls(cls, value):
         if any(ord(char) < 32 or ord(char) == 127 for char in value):
@@ -33,12 +37,38 @@ class Recommendation(BaseModel):
     relevance_score: int
 
 
+class JobSummary(BaseModel):
+    # Field names match the frontend's /jobs and /internships items. Missing values are the string "unknown", never guessed.
+    id: int | str
+    kind: str
+    title: str
+    role: str
+    employer: str
+    location: str
+    remote_mode: str
+    employment_type: str
+    skills: list[str] | str
+    posted_at: str
+    updated_at: str
+    apply_url: str
+    source: str
+
+
+class JobRecommendation(BaseModel):
+    job: JobSummary
+    reasons: list[str]
+    relevance_score: int
+
+
 class Recommendations(BaseModel):
     data: list[Recommendation]
     method: str
     scanned: int
     truncated: bool
     message: str
+    jobs: list[JobRecommendation] = []
+    jobs_scanned: int = 0
+    jobs_message: str = ''
 
 
 @v1_router.get('/discovery-preferences', response_model=DiscoveryPreferences)
