@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { Bookmark, BrainCircuit, BriefcaseBusiness, CalendarCheck, Clock, ExternalLink, GraduationCap, Moon, RefreshCw, Sun } from 'lucide-react';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Bookmark, BrainCircuit, BriefcaseBusiness, CalendarCheck, Clock, ExternalLink, GraduationCap, Moon, RefreshCw, Search, Sun, X } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { api, safeEventUrl } from './services/apiClient';
 import { matchCareerRecommendations, normalizeBackendRecommendations } from './utils/recommendations';
@@ -50,123 +50,16 @@ function date(value, dayOnly = false) {
     : parsed.toLocaleString(undefined, { timeZoneName: 'short' });
 }
 
-
-const EVENT_CATEGORIES = ['college', 'corporate', 'community', 'government', 'startup', 'other'];
-const LIFECYCLE_STATES = ['upcoming', 'active', 'completed', 'cancelled'];
-
-function normalizeList(value) {
-  if (Array.isArray(value)) return value.flat(Infinity);
-  if (typeof value === 'string') return value.split(/[,;|\n]/);
-  return value == null ? [] : [value];
-}
-function normalizeLabel(value) {
-  if (value && typeof value === 'object') {
-    value = value.name ?? value.label ?? value.slug ?? value.value ?? '';
-  }
-  return String(value ?? '').trim();
-}
-function eventCategories(event) {
-  const values = normalizeList(event.categories ?? event.category ?? event.event_category);
-  return [...new Set(values.map(value => normalizeLabel(value).toLowerCase()).filter(value => EVENT_CATEGORIES.includes(value)))];
-}
-function eventTags(event) {
-  const values = normalizeList(event.tags ?? event.technology_tags ?? event.technologies);
-  const tags = values.map(normalizeLabel).filter(Boolean);
-  return [...new Map(tags.map(tag => [tag.toLowerCase(), tag])).values()];
-}
-function parseEventDate(value) {
-  if (!value) return null;
-  const timestamp = new Date(value).getTime();
-  return Number.isFinite(timestamp) ? timestamp : null;
-}
-function lifecycleState(event) {
-  const explicit = String(event.lifecycle_state ?? event.lifecycle_status ?? event.lifecycle ?? event.event_status ?? '').trim().toLowerCase();
-  if (LIFECYCLE_STATES.includes(explicit)) return explicit;
-  if (['canceled', 'cancelled'].includes(explicit) || event.cancelled === true || event.is_cancelled === true) return 'cancelled';
-  const now = Date.now();
-  const start = parseEventDate(event.start_date);
-  const end = parseEventDate(event.end_date);
-  if (end !== null && end < now) return 'completed';
-  if (start !== null && start <= now && (end === null || end >= now)) return 'active';
-  if (start !== null && start > now) return 'upcoming';
-  return 'unknown';
-}
-function readEventPath(event, path) {
-  return path.split('.').reduce((value, key) => value?.[key], event);
-}
-function contactField(event, paths) {
-  for (const path of paths) {
-    const raw = readEventPath(event, path);
-    const value = typeof raw === 'string' ? raw.trim()
-      : raw && typeof raw === 'object' ? String(raw.value ?? raw.email ?? raw.phone ?? raw.name ?? '').trim() : '';
-    if (value) {
-      const source = raw && typeof raw === 'object'
-        ? (raw.source_url ?? raw.evidence_url ?? raw.url ?? raw.source ?? '') : '';
-      return { value, source: String(source ?? '').trim() };
-    }
-  }
-  return { value: '', source: '' };
-}
-function contactProvenance(event, paths) {
-  const provenance = event?.contact_provenance ?? event?.field_provenance ?? event?.provenance ?? event?.contact_sources ?? {};
-  for (const path of paths) {
-    const fieldKey = path.split('.').at(-1);
-    const item = provenance?.[path] ?? provenance?.[fieldKey]
-      ?? event?.[`${fieldKey}_provenance`] ?? event?.[`${fieldKey}_source`];
-    if (typeof item === 'string' && item.trim()) return item.trim();
-    if (item && typeof item === 'object') {
-      const source = item.source_url ?? item.evidence_url ?? item.url ?? item.source ?? item.method ?? item.label ?? '';
-      if (typeof source === 'string' && source.trim()) return source.trim();
-    }
-  }
-  return '';
-}
-function EventTaxonomy({ event }) {
-  const categories = eventCategories(event);
-  const tags = eventTags(event);
-  const status = lifecycleState(event);
-  return <div className="event-taxonomy" aria-label="Event category, tags and lifecycle">
-    <div className="event-badges">
-      {(categories.length ? categories : ['unknown']).map(category => <span className={`event-category${category === 'unknown' ? ' event-category-unknown' : ''}`} key={category}>{category}</span>)}
-      <span className={`event-lifecycle event-lifecycle-${status}`}>{status}</span>
-    </div>
-    {tags.length > 0 && <div className="event-tags" aria-label="Event tags">{tags.map(tag => <span key={tag.toLowerCase()}>{tag.startsWith('#') ? tag : `#${tag}`}</span>)}</div>}
-  </div>;
-}
-function OrganizerContacts({ event }) {
-  const fields = [
-    { label: 'Contact person', paths: ['contact_person_name', 'organizer_contact_name', 'contact_name', 'organizer_contact.person_name', 'organizer_contact.name'] },
-    { label: 'Designation', paths: ['contact_person_designation', 'organizer_contact_designation', 'contact_designation', 'organizer_contact.designation'] },
-    { label: 'Public business email', paths: ['public_business_email', 'organizer_public_email', 'organizer_email', 'contact_email', 'public_email', 'organizer_contact.public_business_email', 'organizer_contact.email'] },
-    { label: 'Public business phone', paths: ['public_business_phone', 'organizer_public_phone', 'organizer_phone', 'contact_phone', 'public_phone', 'organizer_contact.public_business_phone', 'organizer_contact.phone'] }
-  ];
-  return <section className="organizer-contact" aria-label="Organizer public contact details">
-    <h2>Organizer public contact</h2>
-    <p className="platform-muted">Only publicly provided professional contact details are displayed.</p>
-    {fields.map(field => {
-      const contact = contactField(event, field.paths);
-      const provenance = contactProvenance(event, field.paths);
-      const source = contact.source || provenance;
-      const safeSource = safeEventUrl(source);
-      return <div className="organizer-contact-row" key={field.label}>
-        <strong>{field.label}</strong>
-        <span>{contact.value || 'Unknown'}</span>
-        <small>Source: {safeSource ? <a href={safeSource} target="_blank" rel="noopener noreferrer">View source</a> : source || 'Unknown'}</small>
-      </div>;
-    })}
-  </section>;
-}
-
 export function EventCard({ event, saved, toggle, organization }) {
+  const eventTitle = typeof event.title === 'string' && event.title.trim() ? event.title : 'Unknown';
   return <article className="platform-card">
-    <div className="platform-card-top"><span className="platform-org"><CompanyLogo name={organization || ''} size={24} />{organization || 'Organization not provided'}</span>
-      <button aria-label={`${saved ? 'Remove' : 'Add'} saved event for ${event.title}`} aria-pressed={saved} onClick={() => toggle(event.id)}><Bookmark size={18} fill={saved ? 'currentColor' : 'none'} /></button></div>
-    <EventTaxonomy event={event} />
-    <h2><Link to={`/event/${event.id}`}>{event.title}</Link></h2>
-    <p>{event.description || 'No description provided.'}</p>
-    <dl><div><dt>Mode</dt><dd>{event.mode || 'Not provided'}</dd></div><div><dt>Location</dt><dd>{event.location || 'Not provided'}</dd></div>
-      <div><dt>Registration deadline</dt><dd>{date(event.registration_deadline)}</dd></div>
-      <div><dt>Starts</dt><dd>{date(event.start_date, event.description?.includes('Date precision: day'))}</dd></div><div><dt>Prize</dt><dd>{event.prize || 'Not provided'}</dd></div></dl>
+    <div className="platform-card-top"><span className="platform-org"><CompanyLogo name={organization || ''} size={24} /><FieldValue value={organization} /></span>
+      <button aria-label={`${saved ? 'Remove' : 'Add'} saved event for ${eventTitle}`} aria-pressed={saved} onClick={() => toggle(event.id)}><Bookmark size={18} fill={saved ? 'currentColor' : 'none'} /></button></div>
+    <h2><Link to={`/event/${event.id}`}><FieldValue value={event.title} /></Link></h2>
+    <p><FieldValue value={event.description} /></p>
+    <dl><div><dt>Mode</dt><dd><FieldValue value={event.mode} /></dd></div><div><dt>Location</dt><dd><FieldValue value={event.location} /></dd></div>
+      <div><dt>Registration deadline</dt><dd><FieldValue value={date(event.registration_deadline)} /></dd></div>
+      <div><dt>Starts</dt><dd><FieldValue value={date(event.start_date, event.description?.includes('Date precision: day'))} /></dd></div><div><dt>Prize</dt><dd><FieldValue value={event.prize} /></dd></div></dl>
     <small>Last source update: {date(event.scraped_at)}</small>
     <ProviderCredit acquisition={event.acquisition} />
     <Link className="platform-action" to={`/event/${event.id}`}>View details →</Link>
@@ -320,11 +213,10 @@ function PlatformAnalytics() {
 }
 
 function Explore({ saved, toggle }) {
-  const [filters, setFilters] = useState({ q: '', location: '', mode: '', organizationId: '', state: '', institutionId: new URLSearchParams(window.location.search).get('institutionId') || '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', category: '', lifecycle: '', technologyTags: [], sort: 'id', pageSize: 12 });
+  const searchParams = new URLSearchParams(window.location.search);
+  const [filters, setFilters] = useState({ q: searchParams.get('search') || '', location: '', mode: '', organizationId: '', state: '', institutionId: searchParams.get('institutionId') || '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', sort: 'id', pageSize: 12 });
   const [draft, setDraft] = useState(filters);
   const [collegeSearch, setCollegeSearch] = useState('');
-  const [technologyTagSearch, setTechnologyTagSearch] = useState('');
-  const [technologyTagOpen, setTechnologyTagOpen] = useState(false);
   const [page, setPage] = useState(1);
   const analytics = useResource(api.analytics);
   const organizations = useResource(api.organizations);
@@ -332,19 +224,6 @@ function Explore({ saved, toggle }) {
   const institutions = useResource(useCallback(signal => api.institutions(draft.state, collegeSearch, signal), [draft.state, collegeSearch]));
   const names = new Map((organizations.data || []).map(org => [org.id, org.name]));
   const result = resource.data;
-  const availableTechnologyTags = [...new Map(
-    (result?.data || []).flatMap(eventTags).map(tag => [tag.toLowerCase(), tag])
-  ).values()].sort((a, b) => a.localeCompare(b));
-  const filteredTechnologyTags = availableTechnologyTags.filter(tag =>
-    tag.toLowerCase().includes(technologyTagSearch.trim().toLowerCase())
-  );
-  const visibleEvents = result?.data.filter(event =>
-    (!filters.category || eventCategories(event).includes(filters.category)) &&
-    (!filters.lifecycle || lifecycleState(event) === filters.lifecycle) &&
-    (!filters.technologyTags.length || eventTags(event).some(tag =>
-      filters.technologyTags.some(selected => selected.toLowerCase() === tag.toLowerCase())
-    ))
-  ) || [];
   return <><section className="platform-hero"><span className="platform-eyebrow">HACKATHON RADAR</span><h1>Find your next<br /><em>building opportunity.</em></h1><p>Explore events from the backend catalog. Clear filters, real dates, and a place to keep your next idea.</p></section>
     <section className="analytics-strip" aria-label="Platform analytics summary">
       <div className="analytics-strip-header">
@@ -379,83 +258,14 @@ function Explore({ saved, toggle }) {
         <label>Registration deadline on or after (UTC)<input type="date" value={draft.deadlineFrom} max={draft.deadlineTo || undefined} onChange={event => setDraft({ ...draft, deadlineFrom: event.target.value })} /></label>
         <label>Registration deadline on or before (UTC)<input type="date" value={draft.deadlineTo} min={draft.deadlineFrom || undefined} onChange={event => setDraft({ ...draft, deadlineTo: event.target.value })} /></label>
         <label>Event period<select value={draft.period} onChange={event => setDraft({ ...draft, period: event.target.value })}><option value="">All dates</option><option value="upcoming">Upcoming or ongoing</option><option value="past">Past</option></select></label>
-        <label>Event category<select value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })}><option value="">All categories</option>{EVENT_CATEGORIES.map(category => <option key={category} value={category}>{category[0].toUpperCase() + category.slice(1)}</option>)}</select></label>
-        <label>Lifecycle status<select value={draft.lifecycle} onChange={event => setDraft({ ...draft, lifecycle: event.target.value })}><option value="">All lifecycle states</option>{LIFECYCLE_STATES.map(status => <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>)}</select></label>
-        <div className="technology-tag-filter"><span>Technology tags</span>
-          <div className="technology-tag-picker" style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className="technology-tag-toggle"
-              aria-expanded={technologyTagOpen}
-              aria-controls="technology-tag-options"
-              onClick={() => {
-                setTechnologyTagOpen(open => !open);
-                setTechnologyTagSearch('');
-              }}
-              style={{ width: '100%', textAlign: 'left' }}
-            >
-              {draft.technologyTags.length
-                ? `${draft.technologyTags.length} technology selected`
-                : 'All technologies'}
-              <span style={{ float: 'right' }}>{technologyTagOpen ? '\u25B2' : '\u25BC'}</span>
-            </button>
-            {technologyTagOpen && (
-              <div
-                className="technology-tag-options"
-                id="technology-tag-options"
-                style={{ padding: '10px', border: '1px solid currentColor', borderRadius: '6px', marginTop: '6px' }}
-              >
-                <input
-                  type="search"
-                  aria-label="Search technology tags"
-                  placeholder="Search technologies..."
-                  value={technologyTagSearch}
-                  onChange={event => setTechnologyTagSearch(event.target.value)}
-                  style={{ width: '100%', marginBottom: '8px' }}
-                />
-                <div style={{ maxHeight: '220px', overflowY: 'auto' }}>
-                  {filteredTechnologyTags.map(tag => (
-                    <label key={tag.toLowerCase()} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '5px 0' }}>
-                      <input
-                        type="checkbox"
-                        checked={draft.technologyTags.some(selected => selected.toLowerCase() === tag.toLowerCase())}
-                        onChange={event => {
-                          const selected = event.target.checked
-                            ? [...draft.technologyTags, tag]
-                            : draft.technologyTags.filter(item => item.toLowerCase() !== tag.toLowerCase());
-                          setDraft({ ...draft, technologyTags: selected });
-                        }}
-                      />
-                      <span>{tag}</span>
-                    </label>
-                  ))}
-                  {filteredTechnologyTags.length === 0 && (
-                    <p role="status">No matching technologies found.</p>
-                  )}
-                </div>
-                {draft.technologyTags.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setDraft({ ...draft, technologyTags: [] })}
-                  >
-                    Clear selections
-                  </button>
-                )}
-                <button type="button" onClick={() => setTechnologyTagOpen(false)}>
-                  Done
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
         <label>Sort events<select value={draft.sort} onChange={event => setDraft({ ...draft, sort: event.target.value })}><option value="id">Catalog order</option><option value="title">Title</option><option value="start_date">Start date</option><option value="deadline">Registration deadline</option></select></label>
         {organizations.error && <p role="alert">Organization filters could not load. <button type="button" onClick={organizations.retry}>Retry</button></p>}
         <label>Events per page<select value={draft.pageSize} onChange={event => setDraft({ ...draft, pageSize: Number(event.target.value) })}><option>12</option><option>24</option><option>48</option></select></label>
-        <button className="platform-primary" type="submit">Apply filters</button><button type="button" onClick={() => { const cleared = { q: '', location: '', mode: '', organizationId: '', state: '', institutionId: '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', category: '', lifecycle: '', technologyTags: [], sort: 'id', pageSize: 12 }; setCollegeSearch(''); setTechnologyTagSearch(''); setTechnologyTagOpen(false); setDraft(cleared); setFilters(cleared); setPage(1); }}>Reset</button>
+        <button className="platform-primary" type="submit">Apply filters</button><button type="button" onClick={() => { const cleared = { q: '', location: '', mode: '', organizationId: '', state: '', institutionId: '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', sort: 'id', pageSize: 12 }; setCollegeSearch(''); setDraft(cleared); setFilters(cleared); setPage(1); }}>Reset</button>
       </form><p className="platform-muted">The catalog includes historical events. Use start dates to narrow upcoming results. Dates filter by UTC calendar day; events without start dates are excluded when filtering. Choose a sort order above; dates without published values appear last.</p>
     </aside><section aria-label="Event results" aria-busy={resource.loading}><Feedback resource={resource} />
-      {result && <><p role="status">{visibleEvents.length} matching events on this page · {result.total} catalog events before category, lifecycle and technology-tag filters · page {result.page}</p>{!visibleEvents.length && <div className="platform-empty"><h2>No events found</h2><p>Try another location or reset your filters.</p></div>}
-        <div className="platform-grid">{visibleEvents.map(event => <EventCard key={event.id} event={event} saved={saved.includes(event.id)} toggle={toggle} organization={names.get(event.organization_id)} />)}</div>
+      {result && <><p role="status">{result.total} events · page {result.page}</p>{!result.data.length && <div className="platform-empty"><h2>No events found</h2><p>Try another location or reset your filters.</p></div>}
+        <div className="platform-grid">{result.data.map(event => <EventCard key={event.id} event={event} saved={saved.includes(event.id)} toggle={toggle} organization={names.get(event.organization_id)} />)}</div>
         <nav className="platform-pagination" aria-label="Event pages"><button disabled={page <= 1 || resource.loading} onClick={() => setPage(value => value - 1)}>Previous</button><span>Page {page} of {Math.max(1, Math.ceil(result.total / result.page_size))}</span><button disabled={page * result.page_size >= result.total || resource.loading} onClick={() => setPage(value => value + 1)}>Next</button></nav></>}
     </section></div></>;
 }
@@ -468,10 +278,20 @@ function InstitutionDirectory() {
   const [reporting, setReporting] = useState(null);
   const closeReport = useCallback(() => setReporting(null), []);
   const facets = useResource(useCallback(signal => api.institutionFilters(draft.state, signal), [draft.state]));
-  const resource = useResource(useCallback(signal => api.institutions(filters.state, filters.q, signal, page, 25, filters.district, filters.university, filters.type), [filters, page]));
+  const resource = useResource(useCallback(signal => api.institutions(
+    filters.state,
+    filters.q,
+    signal,
+    page,
+    25,
+    filters.district,
+    filters.university,
+    filters.type
+  ), [filters, page]));
   const result = resource.data;
   const typeOptions = facets.data?.types?.length ? facets.data.types : ['College', 'University', 'Standalone Institution'];
   const universityOptions = facets.data?.universities || [];
+
   return <section aria-label="University directory"><h1>University directory</h1><p>Browse the stored institution directory. Directory entries do not imply permission to collect from their websites.</p>
     <form onSubmit={event => { event.preventDefault(); setFilters({ ...draft }); setPage(1); }}>
       <label>University name search<input maxLength={255} value={draft.q} placeholder="Search college or university" onChange={event => setDraft({ ...draft, q: event.target.value })} /></label>
@@ -484,7 +304,7 @@ function InstitutionDirectory() {
       {facets.error && <p role="alert">State and district options could not load. <button type="button" onClick={facets.retry}>Retry filters</button></p>}
       <button type="submit">Search universities</button><button type="button" onClick={() => { setDraft(empty); setFilters(empty); setPage(1); }}>Reset directory</button>
     </form>
-    <Feedback resource={resource} />{result && <><p role="status">{result.total} institutions | page {page}</p>{!result.data.length && <p>No institutions match these filters.</p>}<div className="platform-grid">{result.data.map(row => <article className="platform-card" key={row.id}><h2>{row.name}</h2><p>{[row.state, row.district, row.city].filter(Boolean).join(' | ')}</p><p>{row.category} | {row.identifier}</p>{safeEventUrl(row.website) && <a href={safeEventUrl(row.website)} target="_blank" rel="noopener noreferrer">Institution website</a>}{safeEventUrl(row.source_url) && <p><a href={safeEventUrl(row.source_url)} target="_blank" rel="noopener noreferrer">Directory source</a></p>}<Link to={`/?institutionId=${row.id}`}>View college hackathons</Link><button type="button" onClick={() => setReporting(row)}>Report an issue</button><small>Directory verified: {date(row.last_verified_at, true)}</small></article>)}</div><nav aria-label="Directory pages" className="platform-pagination"><button disabled={page<=1 || resource.loading} onClick={() => setPage(value => value-1)}>Previous institutions</button><span>Page {page} of {Math.max(1,Math.ceil(result.total/25))}</span><button disabled={page*25>=result.total || resource.loading} onClick={() => setPage(value => value+1)}>Next institutions</button></nav></>}
+    <Feedback resource={resource} />{result && <><p role="status">{result.total} institutions | page {page}</p>{!result.data.length && <p>No institutions match these filters.</p>}<div className="platform-grid">{result.data.map(row => <article className="platform-card" key={row.id}><h2><FieldValue value={row.name} /></h2><p><FieldValue value={row.state} />{row.district && <> | <FieldValue value={row.district} /></>}{row.city && <> | <FieldValue value={row.city} /></>}</p><p><FieldValue value={row.category} /> | <FieldValue value={row.identifier} /></p>{safeEventUrl(row.website) && <a href={safeEventUrl(row.website)} target="_blank" rel="noopener noreferrer">Institution website</a>}{safeEventUrl(row.source_url) && <p><a href={safeEventUrl(row.source_url)} target="_blank" rel="noopener noreferrer">Directory source</a></p>}<Link to={`/?institutionId=${row.id}`}>View college hackathons</Link><button type="button" onClick={() => setReporting(row)}>Report an issue</button><small>Directory verified: <FieldValue value={date(row.last_verified_at, true)} /></small></article>)}</div><nav aria-label="Directory pages" className="platform-pagination"><button disabled={page <= 1 || resource.loading} onClick={() => setPage(value => value - 1)}>Previous institutions</button><span>Page {page} of {Math.max(1, Math.ceil(result.total / 25))}</span><button disabled={page * 25 >= result.total || resource.loading} onClick={() => setPage(value => value + 1)}>Next institutions</button></nav></>}
     <ReportIssueModal open={!!reporting} onClose={closeReport} listingType="institution" listingId={reporting?.id} listingName={reporting?.name} />
   </section>;
 }
@@ -493,21 +313,20 @@ function EventDetails({ saved, toggle }) {
   const { id } = useParams();
   const resource = useResource(useCallback(signal => api.event(id, signal), [id]));
   const discovery = useResource(useCallback(signal => api.eventDiscovery(id, signal), [id]));
-    const [reportOpen, setReportOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const closeReport = useCallback(() => setReportOpen(false), []);
   const event = resource.data;
   const link = safeEventUrl(event?.url);
   const registrationLink = safeEventUrl(event?.registration_url);
   return <section className="platform-detail"><Link to="/explore">← Back to events</Link><Feedback resource={resource} />{event && <>
-    <span className="platform-eyebrow">EVENT DETAILS</span><h1>{event.title}</h1><EventTaxonomy event={event} /><p className="platform-description">{event.description || 'No description provided.'}</p>
-    <dl><div><dt>Starts</dt><dd>{date(event.start_date, event.description?.includes('Date precision: day'))}</dd></div><div><dt>Ends</dt><dd>{date(event.end_date, event.description?.includes('Date precision: day'))}</dd></div><div><dt>Registration deadline</dt><dd>{date(event.registration_deadline)}</dd></div><div><dt>Location / mode</dt><dd>{event.location || 'Not provided'} / {event.mode || 'Not provided'}</dd></div><div><dt>Prize</dt><dd>{event.prize || 'Not provided'}</dd></div><div><dt>Source</dt><dd>{event.source || 'Not provided'}</dd></div><div><dt>State</dt><dd>{event.state || 'Not provided'}</dd></div><div><dt>Eligibility</dt><dd>{event.eligibility || 'Not provided'}</dd></div></dl>
-    <OrganizerContacts event={event} />
+    <span className="platform-eyebrow">EVENT DETAILS</span><h1><FieldValue value={event.title} /></h1><p className="platform-description"><FieldValue value={event.description} /></p>
+    <dl><div><dt>Starts</dt><dd><FieldValue value={date(event.start_date, event.description?.includes('Date precision: day'))} /></dd></div><div><dt>Ends</dt><dd><FieldValue value={date(event.end_date, event.description?.includes('Date precision: day'))} /></dd></div><div><dt>Registration deadline</dt><dd><FieldValue value={date(event.registration_deadline)} /></dd></div><div><dt>Location / mode</dt><dd><FieldValue value={event.location} /> / <FieldValue value={event.mode} /></dd></div><div><dt>Prize</dt><dd><FieldValue value={event.prize} /></dd></div><div><dt>Source</dt><dd><FieldValue value={event.source} /></dd></div><div><dt>State</dt><dd><FieldValue value={event.state} /></dd></div><div><dt>Eligibility</dt><dd><FieldValue value={event.eligibility} /></dd></div></dl>
     <small>Last source update: {date(event.scraped_at)}</small>
     <ProviderCredit acquisition={event.acquisition} />
     <button onClick={() => toggle(event.id)} aria-pressed={saved.includes(event.id)}>{saved.includes(event.id) ? 'Remove saved event' : 'Save to account'}</button>
     {link ? <a className="platform-action" href={link} target="_blank" rel="noopener noreferrer">Visit organizer website <ExternalLink size={16} /></a> : <p>No valid organizer link is available.</p>}
     {registrationLink && <a className="platform-action" href={registrationLink} target="_blank" rel="noopener noreferrer">Registration information <ExternalLink size={16} /></a>}
-    <p className="platform-muted">Source observed: {date(event.scraped_at)}. This is a stored snapshot; check the organizer for changes.</p>
+    <p className="platform-muted">Source observed: <FieldValue value={date(event.scraped_at)} />. This is a stored snapshot; check the organizer for changes.</p>
     <section aria-label="Discovery history"><h2>Discovery and update history</h2><Feedback resource={discovery} />
       {discovery.data && <>{discovery.data.evidence.length === 0 && <p>No automated discovery evidence is recorded for this event.</p>}
         {discovery.data.evidence.slice(0, 3).map((item, index) => <p key={index}>Collected by {item.source} at {date(item.observed_at)} using {item.adapter_version}.</p>)}
@@ -515,7 +334,7 @@ function EventDetails({ saved, toggle }) {
           <p>Recorded fields: {item.changed_fields.join(', ') || 'Initial adopted snapshot'}</p>
           <p>{item.snapshot.title}</p><p>Starts: {date(item.snapshot.start_date, item.snapshot.description?.includes('Date precision: day'))}</p></details>)}</>}
     </section>
-        <button type="button" onClick={() => setReportOpen(true)}>Report inaccurate or outdated listing</button>
+    <button type="button" onClick={() => setReportOpen(true)}>Report inaccurate or outdated listing</button>
     <ReportIssueModal open={reportOpen} onClose={closeReport} listingType="hackathon" listingId={event.id} listingName={event.title} />
     <p className="platform-muted">Registration takes place on the organizer’s website. This portal does not register you.</p>
   </>}</section>;
@@ -523,41 +342,12 @@ function EventDetails({ saved, toggle }) {
 
 function Bookmarks({ saved, toggle }) {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState('hackathons');
   const resource = useResource(useCallback(signal => user ? api.saved(signal).then(rows => rows.filter(row => saved.includes(row.id))) : Promise.resolve([]), [user, saved]));
   return <section><h1>Saved events</h1><p>Saved to your account. Enable email reminders in Preferences.</p>
-    {!user && <Link to="/login">Sign in to view saved events</Link>}
-    <div className="platform-tabs" role="tablist" aria-label="Saved items categories">
-      <button role="tab" id="saved-tab-hackathons" className="platform-tab" aria-selected={activeTab === 'hackathons'} aria-controls="saved-panel-hackathons" onClick={() => setActiveTab('hackathons')}>
-        Hackathons {user && resource.data ? <span className="platform-tab-badge">{resource.data.length}</span> : null}
-      </button>
-      <button role="tab" id="saved-tab-jobs" className="platform-tab" aria-selected={activeTab === 'jobs'} aria-controls="saved-panel-jobs" onClick={() => setActiveTab('jobs')}>
-        Jobs/Internships
-      </button>
-      <button role="tab" id="saved-tab-investors" className="platform-tab" aria-selected={activeTab === 'investors'} aria-controls="saved-panel-investors" onClick={() => setActiveTab('investors')}>
-        Investors
-      </button>
-    </div>
-    <div role="tabpanel" id="saved-panel-hackathons" aria-labelledby="saved-tab-hackathons" hidden={activeTab !== 'hackathons'}>
-      <Feedback resource={resource} />
-      {user && resource.data?.length === 0 && <p>No saved events yet.</p>}
-      <div className="platform-grid">{resource.data?.map(event => <EventCard key={event.id} event={event} saved toggle={toggle} />)}</div>
-    </div>
-    <div role="tabpanel" id="saved-panel-jobs" aria-labelledby="saved-tab-jobs" hidden={activeTab !== 'jobs'}>
-      <div className="platform-empty">
-        <h2>No saved jobs or internships yet</h2>
-        <p className="platform-muted">Explore upcoming tech opportunities, software engineering fellowships, and startup internships to save them here.</p>
-      </div>
-    </div>
-    <div role="tabpanel" id="saved-panel-investors" aria-labelledby="saved-tab-investors" hidden={activeTab !== 'investors'}>
-      <div className="platform-empty">
-        <h2>No saved investors yet</h2>
-        <p className="platform-muted">Bookmark venture capital funds, angel networks, and accelerator scouts to track your fundraising pipeline.</p>
-      </div>
-    </div>
-  </section>;
+    {!user && <Link to="/login">Sign in to view saved events</Link>}<Feedback resource={resource} />
+    {user && resource.data?.length === 0 && <p>No saved events yet.</p>}
+    <div className="platform-grid">{resource.data?.map(event => <EventCard key={event.id} event={event} saved toggle={toggle} />)}</div></section>;
 }
-
 
 function DiscoveryCoverage() {
   const resource = useResource(api.discoveryCoverage);
@@ -822,6 +612,314 @@ function Preferences() {
   </section>;
 }
 
+
+function UnknownBadge() {
+  return <span className="platform-unknown-badge">Unknown</span>;
+}
+
+function FieldValue({ value }) {
+  const missing = value == null
+    || (typeof value === 'string' && ['', 'unknown', 'not provided', 'not available', 'n/a', 'none', 'null', 'undefined'].includes(value.trim().toLocaleLowerCase()))
+    || (typeof value === 'number' && !Number.isFinite(value))
+    || (typeof value !== 'string' && typeof value !== 'number');
+  return missing ? <UnknownBadge /> : value;
+}
+
+function LiveInvestorDirectory() {
+  const { search: locationSearch } = useLocation();
+  const [filters, setFilters] = useState({ industry: '', country: '', stage: '', portfolio: '' });
+  const [draft, setDraft] = useState(filters);
+  const resource = useResource(useCallback(signal => api.investors(filters, signal), [filters]));
+  const [query, setQuery] = useState(() => new URLSearchParams(locationSearch).get('q') || '');
+  const investors = Array.isArray(resource.data) ? resource.data : [];
+  const search = query.trim().toLocaleLowerCase();
+  const matchingInvestors = investors.filter(investor => {
+    const funds = Array.isArray(investor?.funds) ? investor.funds : [];
+    return [investor?.name, ...funds.map(fund => fund?.name)]
+      .some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(search));
+  });
+
+  return <section className="platform-directory">
+    <span className="platform-eyebrow">Directory</span>
+    <h1>Investors</h1>
+    <p>Search the investor directory and view published portfolio information.</p>
+    <form className="investor-filters" onSubmit={event => { event.preventDefault(); setFilters({ ...draft }); }}>
+      <label>Industry<input value={draft.industry} maxLength={255} onChange={event => setDraft({ ...draft, industry: event.target.value })} /></label>
+      <label>Country<input value={draft.country} maxLength={255} onChange={event => setDraft({ ...draft, country: event.target.value })} /></label>
+      <label>Stage<input value={draft.stage} maxLength={255} onChange={event => setDraft({ ...draft, stage: event.target.value })} /></label>
+      <label>Portfolio<input value={draft.portfolio} maxLength={255} onChange={event => setDraft({ ...draft, portfolio: event.target.value })} /></label>
+      <button type="submit">Apply investor filters</button>
+      <button type="button" onClick={() => { const empty = { industry: '', country: '', stage: '', portfolio: '' }; setDraft(empty); setFilters(empty); }}>Reset filters</button>
+    </form>
+    <label className="platform-directory-search">Search investors or funds
+      <input type="search" value={query} maxLength={255} onChange={event => setQuery(event.target.value)} />
+    </label>
+    <Feedback resource={resource} />
+    {!resource.loading && !resource.error && matchingInvestors.length === 0
+      && <div className="platform-empty"><h2>No investors found</h2><p>Try another investor or fund name.</p></div>}
+    <div className="platform-grid">
+      {matchingInvestors.map((investor, index) => {
+        const funds = Array.isArray(investor?.funds) ? investor.funds : [];
+        return <article className="platform-card" key={investor?.id ?? investor?.name ?? index}>
+          <h2>{investor?.id != null
+            ? <Link to={`/investors/live/${investor.id}`}><FieldValue value={investor?.name} /></Link>
+            : <FieldValue value={investor?.name} />}</h2>
+          <dl><div><dt>Funds</dt><dd>{funds.length
+            ? funds.map(fund => fund?.name).filter(Boolean).join(', ') || <UnknownBadge />
+            : <UnknownBadge />}</dd></div></dl>
+        </article>;
+      })}
+    </div>
+  </section>;
+}
+
+function LiveInvestorDetails() {
+  const { id } = useParams();
+  const [filters, setFilters] = useState({ industry: '', country: '', stage: '', portfolio: '' });
+  const [draft, setDraft] = useState(filters);
+  const resource = useResource(useCallback(signal => api.investor(id, filters, signal), [id, filters]));
+  const investor = resource.data;
+  const funds = Array.isArray(investor?.funds) ? investor.funds : [];
+  const portfolio = Array.isArray(investor?.portfolio) ? investor.portfolio : [];
+
+  return <section className="platform-directory platform-detail">
+    <p><Link to="/investors/live">Back to live investor data</Link></p>
+    <form className="investor-filters" onSubmit={event => { event.preventDefault(); setFilters({ ...draft }); }}>
+      <label>Industry<input value={draft.industry} maxLength={255} onChange={event => setDraft({ ...draft, industry: event.target.value })} /></label>
+      <label>Country<input value={draft.country} maxLength={255} onChange={event => setDraft({ ...draft, country: event.target.value })} /></label>
+      <label>Stage<input value={draft.stage} maxLength={255} onChange={event => setDraft({ ...draft, stage: event.target.value })} /></label>
+      <label>Portfolio<input value={draft.portfolio} maxLength={255} onChange={event => setDraft({ ...draft, portfolio: event.target.value })} /></label>
+      <button type="submit">Apply portfolio filters</button>
+      <button type="button" onClick={() => { const empty = { industry: '', country: '', stage: '', portfolio: '' }; setDraft(empty); setFilters(empty); }}>Reset filters</button>
+    </form>
+    <Feedback resource={resource} />
+    {investor && <>
+      <span className="platform-eyebrow">Investor</span>
+      <h1><FieldValue value={investor.name} /></h1>
+      <h2>Funds</h2>
+      {funds.length
+        ? <ul>{funds.map((fund, index) => <li key={fund?.id ?? index}><FieldValue value={fund?.name} /></li>)}</ul>
+        : <p><UnknownBadge /></p>}
+      <h2>Portfolio</h2>
+      {portfolio.length
+        ? <div className="platform-grid">{portfolio.map((investment, index) => {
+          const startup = investment?.startup || {};
+          return <article className="platform-card" key={investment?.id ?? index}>
+            <h3><FieldValue value={startup.name} /></h3>
+            <dl>
+              <div><dt>Industry</dt><dd><FieldValue value={startup.industry} /></dd></div>
+              <div><dt>Country</dt><dd><FieldValue value={startup.country} /></dd></div>
+              <div><dt>Stage</dt><dd><FieldValue value={investment?.stage} /></dd></div>
+              <div><dt>Check size</dt><dd><FieldValue value={investment?.check_size} /></dd></div>
+              <div><dt>Round amount</dt><dd><FieldValue value={investment?.round_amount} /></dd></div>
+            </dl>
+          </article>;
+        })}</div>
+        : <p>No portfolio details are available. <UnknownBadge /></p>}
+    </>}
+  </section>;
+}
+
+function GlobalSearch() {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  const [searchState, setSearchState] = useState({ query: '', results: null, error: '' });
+  const search = query.trim();
+  const resolved = searchState.query === search;
+  const results = resolved && searchState.results
+    ? searchState.results
+    : { events: [], institutions: [], investors: [], investorsUnavailable: false };
+  const loading = search.length >= 2 && !resolved;
+  const error = resolved ? searchState.error : '';
+
+  useEffect(() => {
+    if (search.length < 2) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const timer = setTimeout(async () => {
+      const [eventsResult, institutionsResult, investorsResult] = await Promise.allSettled([
+        api.events({ q: search, page: 1, pageSize: 5 }, controller.signal),
+        api.institutions('', search, controller.signal, 1, 5),
+        api.investors(undefined, controller.signal),
+      ]);
+
+      if (controller.signal.aborted) return;
+
+      const investors = investorsResult.status === 'fulfilled' && Array.isArray(investorsResult.value)
+        ? investorsResult.value.filter(investor => {
+          const funds = Array.isArray(investor?.funds) ? investor.funds : [];
+          return [investor?.name, ...funds.map(fund => fund?.name)]
+            .some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+        }).slice(0, 5)
+        : [];
+
+      const newResults = {
+        events: eventsResult.status === 'fulfilled'
+          ? eventsResult.value.data || []
+          : [],
+        institutions: institutionsResult.status === 'fulfilled'
+          ? institutionsResult.value.data || []
+          : [],
+        investors,
+        investorsUnavailable: investorsResult.status === 'rejected',
+      };
+
+      const searchError = (
+        eventsResult.status === 'rejected' &&
+        institutionsResult.status === 'rejected' &&
+        investorsResult.status === 'rejected'
+      ) ? 'Search is currently unavailable. Please try again.' : '';
+      setSearchState({ query: search, results: newResults, error: searchError });
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [search]);
+
+  const hasResults =
+    results.events.length > 0 || results.institutions.length > 0 || results.investors.length > 0;
+
+  function handleSearchSubmit(event) {
+    event.preventDefault();
+    const rawSearch = query.trim();
+    const search = rawSearch.toLocaleLowerCase();
+    if (!rawSearch) return;
+
+    const categoryRoute = /\binternships?\b/.test(search) ? '/internships'
+      : /\bjobs?\b/.test(search) ? '/jobs'
+        : /\binvestors?\b/.test(search) ? '/investors'
+          : null;
+    const eventResult = results.events[0];
+    const institutionResult = results.institutions[0];
+    const investorResult = results.investors[0];
+    const destination = categoryRoute
+      ? `${categoryRoute}?q=${encodeURIComponent(rawSearch)}`
+      : (eventResult ? `/event/${eventResult.id}` : null)
+      || (institutionResult ? `/?institutionId=${institutionResult.id}` : null)
+      || (investorResult?.id != null ? `/investors/${investorResult.id}` : null)
+      || `/explore?search=${encodeURIComponent(rawSearch)}`;
+
+    if (destination) {
+      navigate(destination);
+      setQuery('');
+    }
+  }
+
+  return (
+    <form className="global-search" role="search" onSubmit={handleSearchSubmit}>
+      <div className="global-search-input">
+        <button type="submit" aria-label="Submit search"><Search size={19} /></button>
+
+        <input
+          type="search"
+          value={query}
+          maxLength={255}
+          placeholder="Search events, universities, jobs, internships, investors..."
+          aria-label="Search events, universities, jobs, internships, and investors"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+
+        {query && (
+          <button type="button" aria-label="Clear search" onClick={() => setQuery('')}>
+            <X size={17} />
+          </button>
+        )}
+      </div>
+
+      {query.trim().length >= 2 && (
+        <div
+          id="global-search-results"
+          className="global-search-dropdown"
+          role="region"
+          aria-label="Search results"
+          aria-live="polite"
+        >
+          {loading && <p role="status">Searching...</p>}
+
+          {error && <p role="alert">{error}</p>}
+
+          {!loading && !error && (
+            <>
+              {results.events.length > 0 && (
+                <div className="search-category">
+                  <h3>Hackathons & Events</h3>
+
+                  {results.events.map((event) => (
+                    <Link
+                      key={event.id}
+                      to={`/event/${event.id}`}
+                      onClick={() => setQuery('')}
+                    >
+                      <FieldValue value={event.title} />
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {results.institutions.length > 0 && (
+                <div className="search-category">
+                  <h3>Universities</h3>
+
+                  {results.institutions.map((institution) => (
+                    <Link
+                      key={institution.id}
+                      to={`/?institutionId=${institution.id}`}
+                      onClick={() => setQuery('')}
+                    >
+                      <FieldValue value={institution.name} />
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              <div className="search-category">
+                <h3>Jobs</h3>
+                <Link to={`/jobs?q=${encodeURIComponent(query.trim())}`} onClick={() => setQuery('')}>
+                  Search jobs for “{query.trim()}”
+                </Link>
+                <p>Verified job listings are not available from the current backend.</p>
+              </div>
+
+              <div className="search-category">
+                <h3>Internships</h3>
+                <Link to={`/internships?q=${encodeURIComponent(query.trim())}`} onClick={() => setQuery('')}>
+                  Search internships for “{query.trim()}”
+                </Link>
+                <p>Verified internship listings are not available from the current backend.</p>
+              </div>
+
+              <div className="search-category">
+                <h3>Investors</h3>
+                {results.investors.map((investor, index) => (
+                  investor?.id != null
+                    ? <Link key={investor.id} to={`/investors/${investor.id}`} onClick={() => setQuery('')}>
+                      <FieldValue value={investor?.name} />
+                    </Link>
+                    : <span key={investor?.name || index}><FieldValue value={investor?.name} /></span>
+                ))}
+                {results.investorsUnavailable
+                  ? <p role="status">Investor results unavailable <UnknownBadge /></p>
+                  : results.investors.length === 0 && <p>No matching investors found.</p>}
+              </div>
+
+              {!hasResults && !results.investorsUnavailable && (
+                <p>No matching results found.</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}
+
+
+
 export default function LivePlatform() {
   const { user, logout, isLoading, authError } = useAuth();
   const location = useLocation();
@@ -860,6 +958,7 @@ export default function LivePlatform() {
         <NavLink to="/explore">Explore</NavLink>
         <NavLink to="/universities">Universities</NavLink>
         <NavLink to="/investors">Investors</NavLink>
+        <NavLink to="/investors/live">Live investor data</NavLink>
         <NavLink to="/jobs">Jobs</NavLink>
         <NavLink to="/internships">Internships</NavLink>
         <NavLink to="/analytics">Analytics</NavLink>
@@ -868,9 +967,31 @@ export default function LivePlatform() {
         <NavLink to="/notifications">Preferences</NavLink>
         <NavLink to="/admin">Admin</NavLink>
       </nav>
-      <div className="platform-session"><button aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}</div>
+      <GlobalSearch />
+      <div className="platform-session"><button className="platform-theme-toggle" aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}</div>
     </header><main id="platform-content" tabIndex={-1}><div className="platform-container">{authError && <p role="alert">{authError}</p>}{bookmarkError && <p role="alert">{bookmarkError}</p>}
-<Routes><Route path="/" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/home" element={<Navigate replace to="/" />} /><Route path="/demo/*" element={<Navigate replace to="/explore" />} /><Route path="/explore" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/event/:id" element={<EventDetails saved={saved} toggle={toggle} />} /><Route path="/universities" element={<InstitutionDirectory />} /><Route path="/investors" element={<InvestorsDirectory />} /><Route path="/investors/:id" element={<InvestorDetails />} /><Route path="/jobs" element={<JobsPortal type="jobs" />} />
-      <Route path="/internships" element={<JobsPortal type="internships" />} /> <Route path="/analytics" element={<PlatformAnalytics />} /> <Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} /><Route path="/login" element={<Login />} /><Route path="/register" element={<Register />} /><Route path="/forgot-password" element={<ForgotPassword />} /><Route path="/admin/*" element={<Admin />} /><Route path="/notifications" element={<Preferences key={user?.id || "guest"} />} /><Route path="/predictions" element={<Predictions />} /><Route path="*" element={<section><h1>Page not found</h1><Link to="/">Return to events</Link></section>} /></Routes>
+      <Routes>
+        <Route path="/" element={<Explore saved={saved} toggle={toggle} />} />
+        <Route path="/home" element={<Navigate replace to="/" />} />
+        <Route path="/demo/*" element={<Navigate replace to="/explore" />} />
+        <Route path="/explore" element={<Explore saved={saved} toggle={toggle} />} />
+        <Route path="/event/:id" element={<EventDetails saved={saved} toggle={toggle} />} />
+        <Route path="/universities" element={<InstitutionDirectory />} />
+        <Route path="/investors/live" element={<LiveInvestorDirectory key={location.search} />} />
+        <Route path="/investors/live/:id" element={<LiveInvestorDetails />} />
+        <Route path="/investors" element={<InvestorsDirectory />} />
+        <Route path="/investors/:id" element={<InvestorDetails />} />
+        <Route path="/jobs" element={<JobsPortal type="jobs" />} />
+        <Route path="/internships" element={<JobsPortal type="internships" />} />
+        <Route path="/analytics" element={<PlatformAnalytics />} />
+        <Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/admin/*" element={<Admin />} />
+        <Route path="/notifications" element={<Preferences key={user?.id || "guest"} />} />
+        <Route path="/predictions" element={<Predictions />} />
+        <Route path="*" element={<section><h1>Page not found</h1><Link to="/">Return to events</Link></section>} />
+      </Routes>
     </div></main><footer className="platform-footer">Hackathon Radar · Backend catalog and saved events.</footer></div>;
 }

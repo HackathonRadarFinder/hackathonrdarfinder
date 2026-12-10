@@ -31,6 +31,12 @@ test('event pages always opt into bounded pagination and encode literal filters'
   assert.deepEqual(result.data, []);
 });
 
+test('event pagination rejects invalid pages and page sizes', async () => {
+  const client = createApiClient('/api', async () => ok({ data: [], total: 0, page: 1, page_size: 12 }));
+  for (const page of [0, -1, 1.5, '2', 2147483648]) await assert.rejects(client.events({ page }), /Invalid event page/);
+  for (const pageSize of [0, -1, 1.5, '12', 101]) await assert.rejects(client.events({ pageSize }), /Invalid event page size/);
+});
+
 test('event detail unwraps data, rejects invalid IDs and never invents fixtures', async () => {
   const client = createApiClient('/api', async url => { assert.equal(url, '/api/events/12'); return ok({ message: 'Event fetched successfully', data: { id: 12, title: 'Actual event' } }); });
   assert.equal((await client.event(12)).title, 'Actual event');
@@ -46,6 +52,7 @@ test('network and malformed response errors have no success fallback', async () 
   await assert.rejects(createApiClient('/api', async () => { throw new Error('private'); }).events(), /Cannot reach/);
   await assert.rejects(createApiClient('/api', async () => ok({ items: [] })).events(), /Invalid event page/);
   await assert.rejects(createApiClient('/api', async () => ({ json: async () => { throw new Error(); } })).events(), /unreadable/);
+  await assert.rejects(createApiClient('/api', async () => ok(null)).request('/test'), /null response/);
 });
 
 test('login uses actual /me profile rather than the claimed token role', async () => {
@@ -221,6 +228,46 @@ test('college search combines state, district, name and pagination without chang
     page: '2', page_size: '25', state: 'Uttar Pradesh',
     district: 'Ghaziabad', q: 'Engineering',
   });
+});
+
+test('investor list and detail use only backend-supported portfolio filters', async () => {
+  const calls = [];
+  const client = createApiClient('/api', async (url, options) => {
+    calls.push({ url, options });
+    return url.includes('/investors/7')
+      ? ok({ data: { id: 7, name: 'Fund', funds: [], portfolio: [] } })
+      : ok({ data: [{ id: 7, name: 'Fund', funds: [] }] });
+  });
+
+  const investors = await client.investors({
+    industry: ' AI ',
+    country: ' India ',
+    stage: ' Seed ',
+    portfolio: ' Startup ',
+    q: 'unsupported',
+  });
+  const listUrl = new URL(calls[0].url, 'http://localhost');
+  assert.equal(listUrl.pathname, '/api/investors');
+  assert.deepEqual(Object.fromEntries(listUrl.searchParams), {
+    industry: 'AI', country: 'India', stage: 'Seed', portfolio: 'Startup',
+  });
+  assert.equal(calls[0].options.headers.Authorization, undefined);
+  assert.equal(investors[0].id, 7);
+
+  const investor = await client.investor(7, { industry: ' AI ', portfolio: ' Startup ' });
+  const detailUrl = new URL(calls[1].url, 'http://localhost');
+  assert.equal(detailUrl.pathname, '/api/investors/7');
+  assert.deepEqual(Object.fromEntries(detailUrl.searchParams), { industry: 'AI', portfolio: 'Startup' });
+  assert.equal(calls[1].options.headers.Authorization, undefined);
+  assert.equal(investor.id, 7);
+  await assert.rejects(client.investor('../7'), /Invalid investor ID/);
+});
+
+test('investor methods reject missing or malformed response data', async () => {
+  const responses = [ok(null), ok({ data: null })];
+  const client = createApiClient('/api', async () => responses.shift());
+  await assert.rejects(client.investors(), /null response|Invalid investor list response/);
+  await assert.rejects(client.investor(7), /Invalid investor response/);
 });
 
 test('email OTP reset uses credential-free endpoints without leaking codes in URLs', async () => {
