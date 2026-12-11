@@ -123,3 +123,41 @@ The executed automated checks passed, with the skips and warnings documented abo
 The remaining acceptance work is to perform and record page-specific desktop/mobile and accessibility checks for Jobs/Internships and Universities, verify unknown-field rendering with suitable fixtures, and raise the missing investor directory/profile UI integration with the team.
 
 This report is QA documentation only. No production API or UI feature implementation was added.
+
+## 8. Latest retest after merging develop — 2026-12-11
+
+**Updated baseline:** `origin/develop` at `3125380`, merged into `qa/desktop-mobile-acceptance`.
+
+### Frontend automated checks
+
+| Check | Latest result |
+|---|---|
+| `npm test` | 55 passed, 1 skipped, 0 failed |
+| `npm run build` | Passed |
+| `npm run lint` | 0 errors, 1 warning |
+| Browser responsive checks | 24 passed across 320px, 390px, 768px and 1440px |
+| Keyboard focus/theme check | Passed |
+| Browser Jobs search check | Failed: expected `Search requested: junior jobs` text was not found |
+
+The lint warning remains at `src/components/ReportIssueModal.jsx:22` (`react(set-state-in-effect)`). No production code was changed.
+
+### Jobs and Internships API smoke checks
+
+- `GET /api/v1/jobs` returned `Jobs fetched successfully`, with `total: 0`.
+- `GET /api/v1/internships` returned `Internships fetched successfully`, with `total: 0`.
+
+Both endpoints respond successfully, but no records were returned. Listing display, filtering against actual records and the 14-day visibility rule remain unverified.
+
+### Jobs frontend finding
+
+The inspected `JobsPortal.jsx` currently displays an unavailable message stating that the backend does not provide Jobs or Internships APIs. It does not demonstrate integration with the available endpoints.
+
+**Finding:** Backend endpoints exist and respond, but Jobs/Internships frontend integration and listing acceptance are not verified.
+
+### Browser test limitation
+
+The responsive checks passed for the tested routes and viewport widths. The browser suite subsequently failed while waiting for the expected Jobs search confirmation text. This failure is recorded rather than treated as a pass.
+
+Updated conclusion
+
+Latest frontend automated tests and build passed, with one skipped test and one lint warning. The browser run partially passed but did not complete successfully. Jobs and Internships endpoints responded with empty results. Full v4.1 desktop/mobile acceptance, page-specific WCAG 2.2 AA coverage and end-to-end feature verification are still outstanding.
