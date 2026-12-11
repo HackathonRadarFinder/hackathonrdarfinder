@@ -40,7 +40,7 @@ try {
   assert.equal(await page.getByRole('link', { name: /Visit organizer website/ }).getAttribute('href'),
     'https://hacknauts26.devfolio.co/');
   await page.getByRole('link', { name: 'Brabble.ai', exact: true }).waitFor();
-  assert.match(await page.locator('.platform-detail').innerText(), /Registration deadline\s+Not provided/);
+  assert.match(await page.locator('.platform-detail').innerText(), /Registration deadline\s+Unknown/);
   report.checks.push('Container proxy preserves pagination, event detail, unknown deadline and linked attribution');
   await page.screenshot({ path: join(artifact, 'detail.png'), fullPage: true });
   assert.deepEqual(report.errors, []);

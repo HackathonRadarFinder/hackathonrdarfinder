@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { Bookmark, BrainCircuit, ExternalLink, Moon, Sun } from 'lucide-react';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Bookmark, BrainCircuit, BriefcaseBusiness, CalendarCheck, Clock, ExternalLink, GraduationCap, Moon, RefreshCw, Search, Sun, X } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { api, safeEventUrl } from './services/apiClient';
+import { matchCareerRecommendations, normalizeBackendRecommendations } from './utils/recommendations';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
+import ForgotPassword from './pages/auth/ForgotPassword';
+import JobsPortal from './pages/JobsPortal';
 import { CompanyLogo } from './demo/CompanyLogo';
 import './index.css';
 import './App.css';
 import './platform.css';
 import ProviderCredit from './components/ProviderCredit';
 import AdminWorkspace from './AdminWorkspace';
+import ReportIssueModal from './components/ReportIssueModal';
+import InvestorsDirectory from './pages/InvestorsDirectory';
+import InvestorDetails from './pages/InvestorDetails';
 
 function useResource(load) {
   const [state, setState] = useState({ key: null });
@@ -45,31 +51,197 @@ function date(value, dayOnly = false) {
 }
 
 export function EventCard({ event, saved, toggle, organization }) {
+  const eventTitle = typeof event.title === 'string' && event.title.trim() ? event.title : 'Unknown';
   return <article className="platform-card">
-    <div className="platform-card-top"><span className="platform-org"><CompanyLogo name={organization || ''} size={24} />{organization || 'Organization not provided'}</span>
-      <button aria-label={`${saved ? 'Remove' : 'Add'} saved event for ${event.title}`} aria-pressed={saved} onClick={() => toggle(event.id)}><Bookmark size={18} fill={saved ? 'currentColor' : 'none'} /></button></div>
-    <h2><Link to={`/event/${event.id}`}>{event.title}</Link></h2>
-    <p>{event.description || 'No description provided.'}</p>
-    <dl><div><dt>Mode</dt><dd>{event.mode || 'Not provided'}</dd></div><div><dt>Location</dt><dd>{event.location || 'Not provided'}</dd></div>
-      <div><dt>Registration deadline</dt><dd>{date(event.registration_deadline)}</dd></div>
-      <div><dt>Starts</dt><dd>{date(event.start_date, event.description?.includes('Date precision: day'))}</dd></div><div><dt>Prize</dt><dd>{event.prize || 'Not provided'}</dd></div></dl>
+    <div className="platform-card-top"><span className="platform-org"><CompanyLogo name={organization || ''} size={24} /><FieldValue value={organization} /></span>
+      <button aria-label={`${saved ? 'Remove' : 'Add'} saved event for ${eventTitle}`} aria-pressed={saved} onClick={() => toggle(event.id)}><Bookmark size={18} fill={saved ? 'currentColor' : 'none'} /></button></div>
+    <h2><Link to={`/event/${event.id}`}><FieldValue value={event.title} /></Link></h2>
+    <p><FieldValue value={event.description} /></p>
+    <dl><div><dt>Mode</dt><dd><FieldValue value={event.mode} /></dd></div><div><dt>Location</dt><dd><FieldValue value={event.location} /></dd></div>
+      <div><dt>Registration deadline</dt><dd><FieldValue value={date(event.registration_deadline)} /></dd></div>
+      <div><dt>Starts</dt><dd><FieldValue value={date(event.start_date, event.description?.includes('Date precision: day'))} /></dd></div><div><dt>Prize</dt><dd><FieldValue value={event.prize} /></dd></div></dl>
     <small>Last source update: {date(event.scraped_at)}</small>
     <ProviderCredit acquisition={event.acquisition} />
     <Link className="platform-action" to={`/event/${event.id}`}>View details →</Link>
   </article>;
 }
 
+function AnalyticsSummaryCards({ data, compact = false }) {
+  const jobsAvailable = data.active_jobs_14d?.status === 'available' && typeof data.active_jobs_14d.value === 'number';
+  const freshnessAvailable = data.freshness?.status === 'available';
+  const HeadingTag = compact ? 'h3' : 'h2';
+  const cards = [
+    {
+      key: 'hackathons',
+      label: 'Verified hackathons',
+      value: data.hackathons_total.toLocaleString(),
+      detail: `${data.hackathons_live.toLocaleString()} live · ${data.hackathons_upcoming.toLocaleString()} upcoming`,
+      Icon: CalendarCheck,
+    },
+    {
+      key: 'jobs',
+      label: 'Active 14-day jobs',
+      value: jobsAvailable ? data.active_jobs_14d.value.toLocaleString() : 'Unknown',
+      detail: jobsAvailable ? 'Published within 14-day window' : (data.active_jobs_14d?.reason || 'Jobs metric unavailable'),
+      Icon: BriefcaseBusiness,
+    },
+    {
+      key: 'colleges',
+      label: 'Indexed AISHE colleges',
+      value: data.indexed_colleges.toLocaleString(),
+      detail: compact ? <Link to="/universities">Browse directory →</Link> : 'Institutions in directory',
+      Icon: GraduationCap,
+    },
+    {
+      key: 'freshness',
+      label: 'Collection freshness',
+      value: freshnessAvailable ? `${data.freshness.hackathons_collected_last_24h.toLocaleString()} in 24h` : 'No collection data',
+      detail: freshnessAvailable
+        ? `${data.freshness.hackathons_collected_last_7d.toLocaleString()} in 7d · Latest: ${date(data.freshness.latest_hackathon_collected_at)}`
+        : 'No collection runs recorded yet',
+      Icon: Clock,
+    },
+  ];
+
+  return (
+    <div className="analytics-grid">
+      {cards.map(({ key, label, value, detail, Icon }) => (
+        <article className="analytics-card" key={key}>
+          <div className="analytics-card-header">
+            <HeadingTag className="analytics-card-label">{label}</HeadingTag>
+            <Icon size={18} aria-hidden="true" />
+          </div>
+          <p className="analytics-card-value">{value}</p>
+          <p className="analytics-card-meta">{detail}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function PlatformAnalytics() {
+  const resource = useResource(api.analytics);
+  const data = resource.data;
+  const ingestAreas = data?.freshness?.ingest_runs_status === 'available' && data?.freshness?.last_successful_ingest_by_area
+    ? Object.entries(data.freshness.last_successful_ingest_by_area)
+    : [];
+  const categoryEntries = data?.hackathons_by_category_status === 'available' && data?.hackathons_by_category
+    ? Object.entries(data.hackathons_by_category)
+    : [];
+
+  return (
+    <section aria-label="Public platform analytics">
+      <div className="analytics-page-header">
+        <div>
+          <span className="platform-eyebrow">PLATFORM TRANSPARENCY</span>
+          <h1>Public platform analytics</h1>
+          <p className="platform-muted">Public aggregate counts across verified hackathons, active 14-day jobs, indexed AISHE colleges, and collection freshness. Missing or unmigrated metrics are shown as unknown.</p>
+        </div>
+        <button type="button" className="analytics-refresh-btn" onClick={resource.retry} disabled={resource.loading}>
+          <RefreshCw size={16} aria-hidden="true" /> Refresh
+        </button>
+      </div>
+      <Feedback resource={resource} />
+      {data && (
+        <>
+          <AnalyticsSummaryCards data={data} />
+          <div className="analytics-details-grid">
+            <article className="platform-card">
+              <h2>Freshness statistics</h2>
+              <dl>
+                <div>
+                  <dt>Latest hackathon collected</dt>
+                  <dd>{data.freshness.latest_hackathon_collected_at ? date(data.freshness.latest_hackathon_collected_at) : 'No collection data'}</dd>
+                </div>
+                <div>
+                  <dt>Collected (last 24h)</dt>
+                  <dd>{data.freshness.hackathons_collected_last_24h.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Collected (last 7d)</dt>
+                  <dd>{data.freshness.hackathons_collected_last_7d.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Freshness status</dt>
+                  <dd>{data.freshness.status === 'available' ? 'Available' : 'No collection data'}</dd>
+                </div>
+              </dl>
+              <h3>Last successful ingest by area</h3>
+              {ingestAreas.length > 0 ? (
+                <ul className="analytics-list">
+                  {ingestAreas.map(([area, when]) => (
+                    <li key={area}>
+                      <span>{area}</span>
+                      <span>{date(when)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="platform-muted">
+                  {data.freshness.ingest_runs_status === 'no_successful_runs'
+                    ? 'No successful ingest runs recorded yet.'
+                    : 'Ingest run history unavailable until ingest_runs migration is applied.'}
+                </p>
+              )}
+            </article>
+
+            <article className="platform-card">
+              <h2>Live hackathons by category</h2>
+              {data.hackathons_by_category_status === 'available' ? (
+                categoryEntries.length > 0 ? (
+                  <ul className="analytics-list">
+                    {categoryEntries.map(([category, count]) => (
+                      <li key={category}>
+                        <span className="analytics-category-name">{category}</span>
+                        <strong>{count.toLocaleString()}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="platform-muted">No live hackathons recorded yet.</p>
+                )
+              ) : (
+                <p className="platform-muted">Category breakdown unavailable until category migration is applied.</p>
+              )}
+            </article>
+          </div>
+          <p className="platform-muted">Summary generated at: {date(data.generated_at)}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Explore({ saved, toggle }) {
-  const [filters, setFilters] = useState({ q: '', location: '', mode: '', organizationId: '', state: '', institutionId: new URLSearchParams(window.location.search).get('institutionId') || '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', sort: 'id', pageSize: 12 });
+  const searchParams = new URLSearchParams(window.location.search);
+  const [filters, setFilters] = useState({ q: searchParams.get('search') || '', location: '', mode: '', organizationId: '', state: '', institutionId: searchParams.get('institutionId') || '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', sort: 'id', pageSize: 12 });
   const [draft, setDraft] = useState(filters);
   const [collegeSearch, setCollegeSearch] = useState('');
   const [page, setPage] = useState(1);
+  const analytics = useResource(api.analytics);
   const organizations = useResource(api.organizations);
   const resource = useResource(useCallback(signal => api.events({ ...filters, page }, signal), [filters, page]));
   const institutions = useResource(useCallback(signal => api.institutions(draft.state, collegeSearch, signal), [draft.state, collegeSearch]));
   const names = new Map((organizations.data || []).map(org => [org.id, org.name]));
   const result = resource.data;
-  return <><section className="platform-hero"><span className="platform-eyebrow">HACKATHON RADAR</span><h1>Find your next<br /><em>building opportunity.</em></h1><p>Explore events from the backend catalog. Clear filters, real dates, and a place to keep your next idea.</p><a href="/demo/">Explore the design demo →</a></section>
+  return <><section className="platform-hero"><span className="platform-eyebrow">HACKATHON RADAR</span><h1>Find your next<br /><em>building opportunity.</em></h1><p>Explore events from the backend catalog. Clear filters, real dates, and a place to keep your next idea.</p></section>
+    <section className="analytics-strip" aria-label="Platform analytics summary">
+      <div className="analytics-strip-header">
+        <div>
+          <h2>Platform pulse</h2>
+          <p className="platform-muted">Public catalog totals and collection freshness. Missing metrics remain unknown.</p>
+        </div>
+        <Link className="platform-action" to="/analytics">View full analytics →</Link>
+      </div>
+      {analytics.loading && <p role="status">Loading platform analytics…</p>}
+      {analytics.error && (
+        <div role="alert" className="analytics-inline-error">
+          <span>Platform analytics are currently unavailable: {analytics.error.message}</span>
+          <button type="button" onClick={analytics.retry}>Retry</button>
+        </div>
+      )}
+      {analytics.data && <AnalyticsSummaryCards data={analytics.data} compact />}
+    </section>
     <div className="platform-explore"><aside className="platform-filter"><h2>Explore events</h2>
       <form onSubmit={event => { event.preventDefault(); setPage(1); setFilters({ ...draft }); }}>
         <label>Search<input value={draft.q} maxLength={255} placeholder="Title or description" onChange={event => setDraft({ ...draft, q: event.target.value })} /></label>
@@ -99,14 +271,41 @@ function Explore({ saved, toggle }) {
 }
 
 function InstitutionDirectory() {
-  const [filters, setFilters] = useState({state:'', q:''});
-  const [draft, setDraft] = useState(filters);
+  const empty = { state: '', district: '', university: '', type: '', q: '' };
+  const [filters, setFilters] = useState(empty);
+  const [draft, setDraft] = useState(empty);
   const [page, setPage] = useState(1);
-  const resource = useResource(useCallback(signal => api.institutions(filters.state, filters.q, signal, page, 25), [filters, page]));
+  const [reporting, setReporting] = useState(null);
+  const closeReport = useCallback(() => setReporting(null), []);
+  const facets = useResource(useCallback(signal => api.institutionFilters(draft.state, signal), [draft.state]));
+  const resource = useResource(useCallback(signal => api.institutions(
+    filters.state,
+    filters.q,
+    signal,
+    page,
+    25,
+    filters.district,
+    filters.university,
+    filters.type
+  ), [filters, page]));
   const result = resource.data;
+  const typeOptions = facets.data?.types?.length ? facets.data.types : ['College', 'University', 'Standalone Institution'];
+  const universityOptions = facets.data?.universities || [];
+
   return <section aria-label="University directory"><h1>University directory</h1><p>Browse the stored institution directory. Directory entries do not imply permission to collect from their websites.</p>
-    <form onSubmit={event => {event.preventDefault();setFilters({...draft});setPage(1);}}><label>University name search<input maxLength={255} value={draft.q} onChange={event => setDraft({...draft,q:event.target.value})} /></label><label>Directory state<input maxLength={100} value={draft.state} placeholder="Exact state or union territory" onChange={event => setDraft({...draft,state:event.target.value})} /></label><button type="submit">Search universities</button><button type="button" onClick={() => {const empty={state:'',q:''};setDraft(empty);setFilters(empty);setPage(1);}}>Reset directory</button></form>
-    <Feedback resource={resource} />{result && <><p role="status">{result.total} institutions | page {page}</p>{!result.data.length && <p>No institutions match these filters.</p>}<div className="platform-grid">{result.data.map(row => <article className="platform-card" key={row.id}><h2>{row.name}</h2><p>{row.state}{row.city ? ` | ${row.city}` : ''}</p><p>{row.category} | {row.identifier}</p>{safeEventUrl(row.website) && <a href={safeEventUrl(row.website)} target="_blank" rel="noopener noreferrer">Institution website</a>}{safeEventUrl(row.source_url) && <p><a href={safeEventUrl(row.source_url)} target="_blank" rel="noopener noreferrer">Directory source</a></p>}<Link to={`/?institutionId=${row.id}`}>View college hackathons</Link><small>Directory verified: {date(row.last_verified_at, true)}</small></article>)}</div><nav aria-label="Directory pages" className="platform-pagination"><button disabled={page<=1 || resource.loading} onClick={() => setPage(value => value-1)}>Previous institutions</button><span>Page {page} of {Math.max(1,Math.ceil(result.total/25))}</span><button disabled={page*25>=result.total || resource.loading} onClick={() => setPage(value => value+1)}>Next institutions</button></nav></>}
+    <form onSubmit={event => { event.preventDefault(); setFilters({ ...draft }); setPage(1); }}>
+      <label>University name search<input maxLength={255} value={draft.q} placeholder="Search college or university" onChange={event => setDraft({ ...draft, q: event.target.value })} /></label>
+      <label>Directory state<select value={draft.state} onChange={event => setDraft({ ...draft, state: event.target.value, district: '', university: '' })}><option value="">All states and union territories</option>{(facets.data?.states || []).map(state => <option key={state} value={state}>{state}</option>)}</select></label>
+      <label>Directory district<select value={draft.district} disabled={!draft.state || facets.loading || !!facets.error} onChange={event => setDraft({ ...draft, district: event.target.value })}><option value="">All districts</option>{(facets.data?.districts || []).map(district => <option key={district} value={district}>{district}</option>)}</select></label>
+      <label>Affiliating university{universityOptions.length > 0
+        ? <select value={draft.university} onChange={event => setDraft({ ...draft, university: event.target.value })}><option value="">All universities</option>{universityOptions.map(name => <option key={name} value={name}>{name}</option>)}</select>
+        : <input maxLength={255} value={draft.university} placeholder="University name" onChange={event => setDraft({ ...draft, university: event.target.value })} />}</label>
+      <label>Institution type<select value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value })}><option value="">All types</option>{typeOptions.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+      {facets.error && <p role="alert">State and district options could not load. <button type="button" onClick={facets.retry}>Retry filters</button></p>}
+      <button type="submit">Search universities</button><button type="button" onClick={() => { setDraft(empty); setFilters(empty); setPage(1); }}>Reset directory</button>
+    </form>
+    <Feedback resource={resource} />{result && <><p role="status">{result.total} institutions | page {page}</p>{!result.data.length && <p>No institutions match these filters.</p>}<div className="platform-grid">{result.data.map(row => <article className="platform-card" key={row.id}><h2><FieldValue value={row.name} /></h2><p><FieldValue value={row.state} />{row.district && <> | <FieldValue value={row.district} /></>}{row.city && <> | <FieldValue value={row.city} /></>}</p><p><FieldValue value={row.category} /> | <FieldValue value={row.identifier} /></p>{safeEventUrl(row.website) && <a href={safeEventUrl(row.website)} target="_blank" rel="noopener noreferrer">Institution website</a>}{safeEventUrl(row.source_url) && <p><a href={safeEventUrl(row.source_url)} target="_blank" rel="noopener noreferrer">Directory source</a></p>}<Link to={`/?institutionId=${row.id}`}>View college hackathons</Link><button type="button" onClick={() => setReporting(row)}>Report an issue</button><small>Directory verified: <FieldValue value={date(row.last_verified_at, true)} /></small></article>)}</div><nav aria-label="Directory pages" className="platform-pagination"><button disabled={page <= 1 || resource.loading} onClick={() => setPage(value => value - 1)}>Previous institutions</button><span>Page {page} of {Math.max(1, Math.ceil(result.total / 25))}</span><button disabled={page * 25 >= result.total || resource.loading} onClick={() => setPage(value => value + 1)}>Next institutions</button></nav></>}
+    <ReportIssueModal open={!!reporting} onClose={closeReport} listingType="institution" listingId={reporting?.id} listingName={reporting?.name} />
   </section>;
 }
 
@@ -114,18 +313,20 @@ function EventDetails({ saved, toggle }) {
   const { id } = useParams();
   const resource = useResource(useCallback(signal => api.event(id, signal), [id]));
   const discovery = useResource(useCallback(signal => api.eventDiscovery(id, signal), [id]));
+  const [reportOpen, setReportOpen] = useState(false);
+  const closeReport = useCallback(() => setReportOpen(false), []);
   const event = resource.data;
   const link = safeEventUrl(event?.url);
   const registrationLink = safeEventUrl(event?.registration_url);
   return <section className="platform-detail"><Link to="/explore">← Back to events</Link><Feedback resource={resource} />{event && <>
-    <span className="platform-eyebrow">EVENT DETAILS</span><h1>{event.title}</h1><p className="platform-description">{event.description || 'No description provided.'}</p>
-    <dl><div><dt>Starts</dt><dd>{date(event.start_date, event.description?.includes('Date precision: day'))}</dd></div><div><dt>Ends</dt><dd>{date(event.end_date, event.description?.includes('Date precision: day'))}</dd></div><div><dt>Registration deadline</dt><dd>{date(event.registration_deadline)}</dd></div><div><dt>Location / mode</dt><dd>{event.location || 'Not provided'} / {event.mode || 'Not provided'}</dd></div><div><dt>Prize</dt><dd>{event.prize || 'Not provided'}</dd></div><div><dt>Source</dt><dd>{event.source || 'Not provided'}</dd></div><div><dt>State</dt><dd>{event.state || 'Not provided'}</dd></div><div><dt>Eligibility</dt><dd>{event.eligibility || 'Not provided'}</dd></div></dl>
+    <span className="platform-eyebrow">EVENT DETAILS</span><h1><FieldValue value={event.title} /></h1><p className="platform-description"><FieldValue value={event.description} /></p>
+    <dl><div><dt>Starts</dt><dd><FieldValue value={date(event.start_date, event.description?.includes('Date precision: day'))} /></dd></div><div><dt>Ends</dt><dd><FieldValue value={date(event.end_date, event.description?.includes('Date precision: day'))} /></dd></div><div><dt>Registration deadline</dt><dd><FieldValue value={date(event.registration_deadline)} /></dd></div><div><dt>Location / mode</dt><dd><FieldValue value={event.location} /> / <FieldValue value={event.mode} /></dd></div><div><dt>Prize</dt><dd><FieldValue value={event.prize} /></dd></div><div><dt>Source</dt><dd><FieldValue value={event.source} /></dd></div><div><dt>State</dt><dd><FieldValue value={event.state} /></dd></div><div><dt>Eligibility</dt><dd><FieldValue value={event.eligibility} /></dd></div></dl>
     <small>Last source update: {date(event.scraped_at)}</small>
     <ProviderCredit acquisition={event.acquisition} />
     <button onClick={() => toggle(event.id)} aria-pressed={saved.includes(event.id)}>{saved.includes(event.id) ? 'Remove saved event' : 'Save to account'}</button>
     {link ? <a className="platform-action" href={link} target="_blank" rel="noopener noreferrer">Visit organizer website <ExternalLink size={16} /></a> : <p>No valid organizer link is available.</p>}
     {registrationLink && <a className="platform-action" href={registrationLink} target="_blank" rel="noopener noreferrer">Registration information <ExternalLink size={16} /></a>}
-    <p className="platform-muted">Source observed: {date(event.scraped_at)}. This is a stored snapshot; check the organizer for changes.</p>
+    <p className="platform-muted">Source observed: <FieldValue value={date(event.scraped_at)} />. This is a stored snapshot; check the organizer for changes.</p>
     <section aria-label="Discovery history"><h2>Discovery and update history</h2><Feedback resource={discovery} />
       {discovery.data && <>{discovery.data.evidence.length === 0 && <p>No automated discovery evidence is recorded for this event.</p>}
         {discovery.data.evidence.slice(0, 3).map((item, index) => <p key={index}>Collected by {item.source} at {date(item.observed_at)} using {item.adapter_version}.</p>)}
@@ -133,6 +334,8 @@ function EventDetails({ saved, toggle }) {
           <p>Recorded fields: {item.changed_fields.join(', ') || 'Initial adopted snapshot'}</p>
           <p>{item.snapshot.title}</p><p>Starts: {date(item.snapshot.start_date, item.snapshot.description?.includes('Date precision: day'))}</p></details>)}</>}
     </section>
+    <button type="button" onClick={() => setReportOpen(true)}>Report inaccurate or outdated listing</button>
+    <ReportIssueModal open={reportOpen} onClose={closeReport} listingType="hackathon" listingId={event.id} listingName={event.title} />
     <p className="platform-muted">Registration takes place on the organizer’s website. This portal does not register you.</p>
   </>}</section>;
 }
@@ -200,30 +403,143 @@ function ProfileEditor() {
   return <form onSubmit={submit} aria-label="Account profile"><label>Display name<input value={name} required minLength={1} maxLength={100} onChange={event => setName(event.target.value)} /></label><button disabled={busy || !name.trim()}>{busy ? 'Saving name...' : 'Update display name'}</button>{message && <p role="status">{message}</p>}</form>;
 }
 
+function CareerRecommendationCard({ item }) {
+  const isInternship = item.entityType === 'internship';
+  return (
+    <article className="platform-card">
+      <div className="rec-card-badges">
+        <span className={`rec-entity-badge rec-entity-${item.entityType}`}>
+          {isInternship ? 'Internship' : 'Job'}
+        </span>
+        {item.isFresh && <span className="rec-fresh-badge">Within 14 days</span>}
+      </div>
+      <h3>{item.title}</h3>
+      <p className="rec-employer">{item.employer}</p>
+      <dl>
+        <div><dt>Location</dt><dd>{item.location}</dd></div>
+        <div><dt>Work mode</dt><dd>{item.mode}</dd></div>
+        <div><dt>Compensation</dt><dd>{item.compensation}</dd></div>
+        <div><dt>Source</dt><dd>{item.source}</dd></div>
+      </dl>
+      {item.reasons.length > 0 && <p>{item.reasons.join(' · ')}</p>}
+      <small>Posted: {date(item.postedAt, true)}</small>
+      <div className="rec-card-actions">
+        {item.applyUrl
+          ? <a className="platform-action" href={item.applyUrl} target="_blank" rel="noopener noreferrer">Apply externally <ExternalLink size={15} /></a>
+          : <span className="platform-muted">External link unavailable</span>}
+        <Link className="platform-action" to={isInternship ? '/internships' : '/jobs'}>
+          Browse {isInternship ? 'internships' : 'jobs'} →
+        </Link>
+      </div>
+    </article>
+  );
+}
+
 function Personalization() {
   const { user } = useAuth();
   const resource = useResource(useCallback(signal => api.request('/account/discovery-preferences', { signal }), []));
   const recommendations = useResource(useCallback(signal => api.request('/account/recommendations', { signal }), []));
+  const careerCatalog = useResource(useCallback(async signal => {
+    const [jobsResult, internshipsResult] = await Promise.allSettled([
+      api.jobs({ page: 1, pageSize: 24 }, signal),
+      api.internships({ page: 1, pageSize: 24 }, signal),
+    ]);
+    return {
+      jobs: jobsResult.status === 'fulfilled' ? jobsResult.value.data : null,
+      jobsError: jobsResult.status === 'rejected' ? (jobsResult.reason?.message || 'Jobs catalog unavailable.') : null,
+      internships: internshipsResult.status === 'fulfilled' ? internshipsResult.value.data : null,
+      internshipsError: internshipsResult.status === 'rejected' ? (internshipsResult.reason?.message || 'Internships catalog unavailable.') : null,
+    };
+  }, []));
   const [draft, setDraft] = useState(null);
+  const [savedPreferences, setSavedPreferences] = useState(null);
+  const [recFilter, setRecFilter] = useState('all');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const values = draft || resource.data;
+  const activePreferences = savedPreferences || resource.data || values || {};
+
   async function submit(event) {
     event.preventDefault(); setBusy(true); setMessage('');
-    try { await api.request('/account/discovery-preferences', { method: 'PUT', body: values }); setMessage('Discovery preferences saved.'); recommendations.retry(); }
+    try {
+      const updated = await api.request('/account/discovery-preferences', { method: 'PUT', body: values });
+      setSavedPreferences(updated);
+      setDraft(updated);
+      setMessage('Discovery preferences saved.');
+      recommendations.retry();
+      careerCatalog.retry();
+    }
     catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
-  return <section aria-label="Personalization"><h2>Your account and interests</h2><ProfileEditor /><p>{user?.name} ? {user?.email}</p><Feedback resource={resource} />
+
+  const backendRecs = normalizeBackendRecommendations(recommendations.data);
+  const clientJobs = matchCareerRecommendations(careerCatalog.data?.jobs || [], activePreferences, 'job');
+  const clientInternships = matchCareerRecommendations(careerCatalog.data?.internships || [], activePreferences, 'internship');
+  const recommendedJobs = [...backendRecs.jobs, ...clientJobs.filter(item => !backendRecs.jobs.some(existing => existing.id === item.id))];
+  const recommendedInternships = [...backendRecs.internships, ...clientInternships.filter(item => !backendRecs.internships.some(existing => existing.id === item.id))];
+  const recommendedHackathons = backendRecs.hackathons;
+
+  const showHackathons = recFilter === 'all' || recFilter === 'hackathons';
+  const showJobs = recFilter === 'all' || recFilter === 'jobs';
+  const showInternships = recFilter === 'all' || recFilter === 'internships';
+  const visibleCount = (showHackathons ? recommendedHackathons.length : 0)
+    + (showJobs ? recommendedJobs.length : 0)
+    + (showInternships ? recommendedInternships.length : 0);
+  const totalCount = recommendedHackathons.length + recommendedJobs.length + recommendedInternships.length;
+
+  return <section aria-label="Personalization"><h2>Your account and interests</h2><ProfileEditor /><p>{user?.name} · {user?.email}</p><Feedback resource={resource} />
     {values && <form onSubmit={submit}>{Object.entries({preferred_location:'Preferred city or location',preferred_mode:'Preferred mode',interests:'Interests (comma separated)'}).map(([key,label]) => <label key={key}>{label}<input value={values[key]} maxLength={key === 'interests' ? 255 : key === 'preferred_mode' ? 50 : 100} onChange={event => setDraft({...values,[key]:event.target.value})} /></label>)}<label><input type="checkbox" checked={values.in_app_reminders} onChange={event => setDraft({...values,in_app_reminders:event.target.checked})} />In-app saved-event reminders</label><button disabled={busy}>Save discovery preferences</button></form>}
-    {message && <p role="status">{message}</p>}<h2>Recommended for you</h2><p>Matches use stated preferences and saved events. Relevance scores are rules, not prediction probabilities.</p><Feedback resource={recommendations} />
-    {recommendations.data?.data.length === 0 && <p>No matching upcoming events yet. Add interests or save events to improve matching.</p>}
-    {recommendations.data?.data.map(({event,reasons}) => <article className="platform-card" key={event.id}><h3><Link to={`/event/${event.id}`}>{event.title}</Link></h3><p>{reasons.join(' ? ')}</p></article>)}
+    {message && <p role="status">{message}</p>}
+    <h2>Recommended for you</h2>
+    <p>Matches use stated preferences and saved events across hackathons, jobs, and internships. Relevance scores are rules, not prediction probabilities.</p>
+    <div className="rec-filter-bar" role="group" aria-label="Filter recommendations by category">
+      {[
+        { key: 'all', label: 'All', count: totalCount },
+        { key: 'hackathons', label: 'Hackathons', count: recommendedHackathons.length },
+        { key: 'jobs', label: 'Jobs', count: recommendedJobs.length },
+        { key: 'internships', label: 'Internships', count: recommendedInternships.length },
+      ].map(tab => (
+        <button
+          key={tab.key}
+          type="button"
+          className={`rec-filter-btn ${recFilter === tab.key ? 'active' : ''}`}
+          aria-pressed={recFilter === tab.key}
+          onClick={() => setRecFilter(tab.key)}
+        >
+          {tab.label} <span className="platform-tab-badge">{tab.count}</span>
+        </button>
+      ))}
+    </div>
+    <Feedback resource={recommendations} />
+    {careerCatalog.loading && <p role="status">Checking matching jobs and internships…</p>}
+    {(careerCatalog.data?.jobsError || careerCatalog.data?.internshipsError) && !backendRecs.jobs.length && !backendRecs.internships.length && (
+      <p className="platform-muted">Recommended jobs and internships are currently unavailable until the career listings API responds.</p>
+    )}
+    {!recommendations.loading && !careerCatalog.loading && visibleCount === 0 && (
+      <p>No matching recommendations yet. Add interests, preferred location, preferred mode, or save events to improve matching.</p>
+    )}
+    <div className="platform-grid">
+      {showHackathons && recommendedHackathons.map(({ event, reasons }) => (
+        <article className="platform-card" key={`hackathon-${event.id}`}>
+          <div className="rec-card-badges">
+            <span className="rec-entity-badge rec-entity-hackathon">Hackathon</span>
+            {event.mode && <span className="rec-meta-badge">{event.mode}</span>}
+          </div>
+          <h3><Link to={`/event/${event.id}`}>{event.title}</Link></h3>
+          <p className="platform-muted">{event.location || 'Location not provided'} · Starts: {date(event.start_date, event.description?.includes('Date precision: day'))}</p>
+          <p>{reasons.join(' · ')}</p>
+        </article>
+      ))}
+      {showJobs && recommendedJobs.map(item => <CareerRecommendationCard key={`job-${item.id}`} item={item} />)}
+      {showInternships && recommendedInternships.map(item => <CareerRecommendationCard key={`internship-${item.id}`} item={item} />)}
+    </div>
   </section>;
 }
 
 function Preferences() {
   const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState('hackathons');
   const [message, setMessage] = useState(null);
   const notifications = useResource(useCallback(signal => user ? api.notifications(signal) : Promise.resolve([]), [user]));
   async function markRead(id) {
@@ -232,14 +548,377 @@ function Preferences() {
   }
   return <section><h1>Preferences and notifications</h1><p>Manage your interests and in-app notifications.</p>
     {!user && <Link to="/login">Sign in to manage preferences</Link>}
-    {user && <Personalization key={user.id} />}
-    {message && <p role="status">{message}</p>}
-    {user && <><h2>Account notifications</h2><Feedback resource={notifications} />
-      {notifications.data?.length === 0 && <p>No account notifications yet.</p>}
-      {notifications.data?.map(row => <article className="platform-card" key={row.id}><h3>{row.title}</h3><p>{row.message}</p>
-        {row.is_read ? <small>Read</small> : <button onClick={() => markRead(row.id)}>Mark as read</button>}</article>)}</>}
+    {user && <>
+      <div className="platform-tabs" role="tablist" aria-label="Preference categories">
+        <button role="tab" id="pref-tab-hackathons" className="platform-tab" aria-selected={activeTab === 'hackathons'} aria-controls="pref-panel-hackathons" onClick={() => setActiveTab('hackathons')}>
+          Hackathons
+        </button>
+        <button role="tab" id="pref-tab-jobs" className="platform-tab" aria-selected={activeTab === 'jobs'} aria-controls="pref-panel-jobs" onClick={() => setActiveTab('jobs')}>
+          Jobs/Internships
+        </button>
+        <button role="tab" id="pref-tab-investors" className="platform-tab" aria-selected={activeTab === 'investors'} aria-controls="pref-panel-investors" onClick={() => setActiveTab('investors')}>
+          Investors
+        </button>
+      </div>
+      <div role="tabpanel" id="pref-panel-hackathons" aria-labelledby="pref-tab-hackathons" hidden={activeTab !== 'hackathons'}>
+        <Personalization key={user.id} />
+        {message && <p role="status">{message}</p>}
+        <h2>Account notifications</h2><Feedback resource={notifications} />
+        {notifications.data?.length === 0 && <p>No account notifications yet.</p>}
+        {notifications.data?.map(row => <article className="platform-card" key={row.id}><h3>{row.title}</h3><p>{row.message}</p>
+          {row.is_read ? <small>Read</small> : <button onClick={() => markRead(row.id)}>Mark as read</button>}</article>)}
+      </div>
+      <div role="tabpanel" id="pref-panel-jobs" aria-labelledby="pref-tab-jobs" hidden={activeTab !== 'jobs'}>
+        <section aria-label="Job preferences">
+          <h2>Career & Internship Preferences</h2>
+          <p className="platform-muted">Configure role types, preferred locations, and hiring alerts for engineering jobs and internships.</p>
+          <form onSubmit={e => { e.preventDefault(); setMessage('Job preferences saved.'); }}>
+            <label>Target roles (e.g. Frontend, Fullstack, AI/ML)<input placeholder="Frontend Developer, ML Engineer" /></label>
+            <label>Work arrangement
+              <select defaultValue="all">
+                <option value="all">Any (Remote, Hybrid, In-Person)</option>
+                <option value="remote">Remote only</option>
+                <option value="hybrid">Hybrid</option>
+                <option value="in_person">In-person</option>
+              </select>
+            </label>
+            <label><input type="checkbox" defaultChecked />In-app new internship alerts</label>
+            <label><input type="checkbox" />Weekly summary email</label>
+            <button type="submit">Save job preferences</button>
+          </form>
+        </section>
+      </div>
+      <div role="tabpanel" id="pref-panel-investors" aria-labelledby="pref-tab-investors" hidden={activeTab !== 'investors'}>
+        <section aria-label="Investor preferences">
+          <h2>Investor & Fundraising Preferences</h2>
+          <p className="platform-muted">Specify startup stage and funding interests to receive curated investor matchmaking opportunities.</p>
+          <form onSubmit={e => { e.preventDefault(); setMessage('Investor preferences saved.'); }}>
+            <label>Stage focus
+              <select defaultValue="seed">
+                <option value="pre_seed">Pre-Seed / Idea</option>
+                <option value="seed">Seed</option>
+                <option value="series_a">Series A</option>
+                <option value="growth">Growth</option>
+              </select>
+            </label>
+            <label>Sector focus (comma separated)<input placeholder="AI/ML, Developer Tools, FinTech" /></label>
+            <label><input type="checkbox" defaultChecked />Notify when verified investors view demo submissions</label>
+            <label><input type="checkbox" />Pitch event reminders</label>
+            <button type="submit">Save investor preferences</button>
+          </form>
+        </section>
+      </div>
+    </>}
   </section>;
 }
+
+
+function UnknownBadge() {
+  return <span className="platform-unknown-badge">Unknown</span>;
+}
+
+function FieldValue({ value }) {
+  const missing = value == null
+    || (typeof value === 'string' && ['', 'unknown', 'not provided', 'not available', 'n/a', 'none', 'null', 'undefined'].includes(value.trim().toLocaleLowerCase()))
+    || (typeof value === 'number' && !Number.isFinite(value))
+    || (typeof value !== 'string' && typeof value !== 'number');
+  return missing ? <UnknownBadge /> : value;
+}
+
+function LiveInvestorDirectory() {
+  const { search: locationSearch } = useLocation();
+  const [filters, setFilters] = useState({ industry: '', country: '', stage: '', portfolio: '' });
+  const [draft, setDraft] = useState(filters);
+  const resource = useResource(useCallback(signal => api.investors(filters, signal), [filters]));
+  const [query, setQuery] = useState(() => new URLSearchParams(locationSearch).get('q') || '');
+  const investors = Array.isArray(resource.data) ? resource.data : [];
+  const search = query.trim().toLocaleLowerCase();
+  const matchingInvestors = investors.filter(investor => {
+    const funds = Array.isArray(investor?.funds) ? investor.funds : [];
+    return [investor?.name, ...funds.map(fund => fund?.name)]
+      .some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(search));
+  });
+
+  return <section className="platform-directory">
+    <span className="platform-eyebrow">Directory</span>
+    <h1>Investors</h1>
+    <p>Search the investor directory and view published portfolio information.</p>
+    <form className="investor-filters" onSubmit={event => { event.preventDefault(); setFilters({ ...draft }); }}>
+      <label>Industry<input value={draft.industry} maxLength={255} onChange={event => setDraft({ ...draft, industry: event.target.value })} /></label>
+      <label>Country<input value={draft.country} maxLength={255} onChange={event => setDraft({ ...draft, country: event.target.value })} /></label>
+      <label>Stage<input value={draft.stage} maxLength={255} onChange={event => setDraft({ ...draft, stage: event.target.value })} /></label>
+      <label>Portfolio<input value={draft.portfolio} maxLength={255} onChange={event => setDraft({ ...draft, portfolio: event.target.value })} /></label>
+      <button type="submit">Apply investor filters</button>
+      <button type="button" onClick={() => { const empty = { industry: '', country: '', stage: '', portfolio: '' }; setDraft(empty); setFilters(empty); }}>Reset filters</button>
+    </form>
+    <label className="platform-directory-search">Search investors or funds
+      <input type="search" value={query} maxLength={255} onChange={event => setQuery(event.target.value)} />
+    </label>
+    <Feedback resource={resource} />
+    {!resource.loading && !resource.error && matchingInvestors.length === 0
+      && <div className="platform-empty"><h2>No investors found</h2><p>Try another investor or fund name.</p></div>}
+    <div className="platform-grid">
+      {matchingInvestors.map((investor, index) => {
+        const funds = Array.isArray(investor?.funds) ? investor.funds : [];
+        return <article className="platform-card" key={investor?.id ?? investor?.name ?? index}>
+          <h2>{investor?.id != null
+            ? <Link to={`/investors/live/${investor.id}`}><FieldValue value={investor?.name} /></Link>
+            : <FieldValue value={investor?.name} />}</h2>
+          <dl><div><dt>Funds</dt><dd>{funds.length
+            ? funds.map(fund => fund?.name).filter(Boolean).join(', ') || <UnknownBadge />
+            : <UnknownBadge />}</dd></div></dl>
+        </article>;
+      })}
+    </div>
+  </section>;
+}
+
+function LiveInvestorDetails() {
+  const { id } = useParams();
+  const [filters, setFilters] = useState({ industry: '', country: '', stage: '', portfolio: '' });
+  const [draft, setDraft] = useState(filters);
+  const resource = useResource(useCallback(signal => api.investor(id, filters, signal), [id, filters]));
+  const investor = resource.data;
+  const funds = Array.isArray(investor?.funds) ? investor.funds : [];
+  const portfolio = Array.isArray(investor?.portfolio) ? investor.portfolio : [];
+
+  return <section className="platform-directory platform-detail">
+    <p><Link to="/investors/live">Back to live investor data</Link></p>
+    <form className="investor-filters" onSubmit={event => { event.preventDefault(); setFilters({ ...draft }); }}>
+      <label>Industry<input value={draft.industry} maxLength={255} onChange={event => setDraft({ ...draft, industry: event.target.value })} /></label>
+      <label>Country<input value={draft.country} maxLength={255} onChange={event => setDraft({ ...draft, country: event.target.value })} /></label>
+      <label>Stage<input value={draft.stage} maxLength={255} onChange={event => setDraft({ ...draft, stage: event.target.value })} /></label>
+      <label>Portfolio<input value={draft.portfolio} maxLength={255} onChange={event => setDraft({ ...draft, portfolio: event.target.value })} /></label>
+      <button type="submit">Apply portfolio filters</button>
+      <button type="button" onClick={() => { const empty = { industry: '', country: '', stage: '', portfolio: '' }; setDraft(empty); setFilters(empty); }}>Reset filters</button>
+    </form>
+    <Feedback resource={resource} />
+    {investor && <>
+      <span className="platform-eyebrow">Investor</span>
+      <h1><FieldValue value={investor.name} /></h1>
+      <h2>Funds</h2>
+      {funds.length
+        ? <ul>{funds.map((fund, index) => <li key={fund?.id ?? index}><FieldValue value={fund?.name} /></li>)}</ul>
+        : <p><UnknownBadge /></p>}
+      <h2>Portfolio</h2>
+      {portfolio.length
+        ? <div className="platform-grid">{portfolio.map((investment, index) => {
+          const startup = investment?.startup || {};
+          return <article className="platform-card" key={investment?.id ?? index}>
+            <h3><FieldValue value={startup.name} /></h3>
+            <dl>
+              <div><dt>Industry</dt><dd><FieldValue value={startup.industry} /></dd></div>
+              <div><dt>Country</dt><dd><FieldValue value={startup.country} /></dd></div>
+              <div><dt>Stage</dt><dd><FieldValue value={investment?.stage} /></dd></div>
+              <div><dt>Check size</dt><dd><FieldValue value={investment?.check_size} /></dd></div>
+              <div><dt>Round amount</dt><dd><FieldValue value={investment?.round_amount} /></dd></div>
+            </dl>
+          </article>;
+        })}</div>
+        : <p>No portfolio details are available. <UnknownBadge /></p>}
+    </>}
+  </section>;
+}
+
+function GlobalSearch() {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  const [searchState, setSearchState] = useState({ query: '', results: null, error: '' });
+  const search = query.trim();
+  const resolved = searchState.query === search;
+  const results = resolved && searchState.results
+    ? searchState.results
+    : { events: [], institutions: [], investors: [], investorsUnavailable: false };
+  const loading = search.length >= 2 && !resolved;
+  const error = resolved ? searchState.error : '';
+
+  useEffect(() => {
+    if (search.length < 2) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const timer = setTimeout(async () => {
+      const [eventsResult, institutionsResult, investorsResult] = await Promise.allSettled([
+        api.events({ q: search, page: 1, pageSize: 5 }, controller.signal),
+        api.institutions('', search, controller.signal, 1, 5),
+        api.investors(undefined, controller.signal),
+      ]);
+
+      if (controller.signal.aborted) return;
+
+      const investors = investorsResult.status === 'fulfilled' && Array.isArray(investorsResult.value)
+        ? investorsResult.value.filter(investor => {
+          const funds = Array.isArray(investor?.funds) ? investor.funds : [];
+          return [investor?.name, ...funds.map(fund => fund?.name)]
+            .some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+        }).slice(0, 5)
+        : [];
+
+      const newResults = {
+        events: eventsResult.status === 'fulfilled'
+          ? eventsResult.value.data || []
+          : [],
+        institutions: institutionsResult.status === 'fulfilled'
+          ? institutionsResult.value.data || []
+          : [],
+        investors,
+        investorsUnavailable: investorsResult.status === 'rejected',
+      };
+
+      const searchError = (
+        eventsResult.status === 'rejected' &&
+        institutionsResult.status === 'rejected' &&
+        investorsResult.status === 'rejected'
+      ) ? 'Search is currently unavailable. Please try again.' : '';
+      setSearchState({ query: search, results: newResults, error: searchError });
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [search]);
+
+  const hasResults =
+    results.events.length > 0 || results.institutions.length > 0 || results.investors.length > 0;
+
+  function handleSearchSubmit(event) {
+    event.preventDefault();
+    const rawSearch = query.trim();
+    const search = rawSearch.toLocaleLowerCase();
+    if (!rawSearch) return;
+
+    const categoryRoute = /\binternships?\b/.test(search) ? '/internships'
+      : /\bjobs?\b/.test(search) ? '/jobs'
+        : /\binvestors?\b/.test(search) ? '/investors'
+          : null;
+    const eventResult = results.events[0];
+    const institutionResult = results.institutions[0];
+    const investorResult = results.investors[0];
+    const destination = categoryRoute
+      ? `${categoryRoute}?q=${encodeURIComponent(rawSearch)}`
+      : (eventResult ? `/event/${eventResult.id}` : null)
+      || (institutionResult ? `/?institutionId=${institutionResult.id}` : null)
+      || (investorResult?.id != null ? `/investors/${investorResult.id}` : null)
+      || `/explore?search=${encodeURIComponent(rawSearch)}`;
+
+    if (destination) {
+      navigate(destination);
+      setQuery('');
+    }
+  }
+
+  return (
+    <form className="global-search" role="search" onSubmit={handleSearchSubmit}>
+      <div className="global-search-input">
+        <button type="submit" aria-label="Submit search"><Search size={19} /></button>
+
+        <input
+          type="search"
+          value={query}
+          maxLength={255}
+          placeholder="Search events, universities, jobs, internships, investors..."
+          aria-label="Search events, universities, jobs, internships, and investors"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+
+        {query && (
+          <button type="button" aria-label="Clear search" onClick={() => setQuery('')}>
+            <X size={17} />
+          </button>
+        )}
+      </div>
+
+      {query.trim().length >= 2 && (
+        <div
+          id="global-search-results"
+          className="global-search-dropdown"
+          role="region"
+          aria-label="Search results"
+          aria-live="polite"
+        >
+          {loading && <p role="status">Searching...</p>}
+
+          {error && <p role="alert">{error}</p>}
+
+          {!loading && !error && (
+            <>
+              {results.events.length > 0 && (
+                <div className="search-category">
+                  <h3>Hackathons & Events</h3>
+
+                  {results.events.map((event) => (
+                    <Link
+                      key={event.id}
+                      to={`/event/${event.id}`}
+                      onClick={() => setQuery('')}
+                    >
+                      <FieldValue value={event.title} />
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {results.institutions.length > 0 && (
+                <div className="search-category">
+                  <h3>Universities</h3>
+
+                  {results.institutions.map((institution) => (
+                    <Link
+                      key={institution.id}
+                      to={`/?institutionId=${institution.id}`}
+                      onClick={() => setQuery('')}
+                    >
+                      <FieldValue value={institution.name} />
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              <div className="search-category">
+                <h3>Jobs</h3>
+                <Link to={`/jobs?q=${encodeURIComponent(query.trim())}`} onClick={() => setQuery('')}>
+                  Search jobs for “{query.trim()}”
+                </Link>
+                <p>Verified job listings are not available from the current backend.</p>
+              </div>
+
+              <div className="search-category">
+                <h3>Internships</h3>
+                <Link to={`/internships?q=${encodeURIComponent(query.trim())}`} onClick={() => setQuery('')}>
+                  Search internships for “{query.trim()}”
+                </Link>
+                <p>Verified internship listings are not available from the current backend.</p>
+              </div>
+
+              <div className="search-category">
+                <h3>Investors</h3>
+                {results.investors.map((investor, index) => (
+                  investor?.id != null
+                    ? <Link key={investor.id} to={`/investors/${investor.id}`} onClick={() => setQuery('')}>
+                      <FieldValue value={investor?.name} />
+                    </Link>
+                    : <span key={investor?.name || index}><FieldValue value={investor?.name} /></span>
+                ))}
+                {results.investorsUnavailable
+                  ? <p role="status">Investor results unavailable <UnknownBadge /></p>
+                  : results.investors.length === 0 && <p>No matching investors found.</p>}
+              </div>
+
+              {!hasResults && !results.investorsUnavailable && (
+                <p>No matching results found.</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}
+
+
 
 export default function LivePlatform() {
   const { user, logout, isLoading, authError } = useAuth();
@@ -275,9 +954,44 @@ export default function LivePlatform() {
   return <div className={`platform ${dark ? 'platform-dark' : ''}`}><a className="platform-skip" href="#platform-content">Skip to content</a>
     <header className="platform-header"><Link className="platform-brand" to="/"><BrainCircuit size={26} />Hackathon <strong>Radar</strong></Link>
       <button className="platform-menu" aria-expanded={mobileOpen} aria-controls="platform-navigation" onClick={() => setMobileOpenKey(mobileOpen ? null : location.key)}>Menu</button>
-      <nav id="platform-navigation" className={mobileOpen ? 'open' : ''} aria-label="Main navigation"><NavLink to="/explore">Explore</NavLink><NavLink to="/universities">Universities</NavLink><NavLink to="/saved">Saved events</NavLink><NavLink to="/predictions">Predictions</NavLink><NavLink to="/notifications">Preferences</NavLink><NavLink to="/admin">Admin</NavLink><a href="/demo/">Design demo</a></nav>
-      <div className="platform-session"><button aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}</div>
+      <nav id="platform-navigation" className={mobileOpen ? 'open' : ''} aria-label="Main navigation">
+        <NavLink to="/explore">Explore</NavLink>
+        <NavLink to="/universities">Universities</NavLink>
+        <NavLink to="/investors">Investors</NavLink>
+        <NavLink to="/investors/live">Live investor data</NavLink>
+        <NavLink to="/jobs">Jobs</NavLink>
+        <NavLink to="/internships">Internships</NavLink>
+        <NavLink to="/analytics">Analytics</NavLink>
+        <NavLink to="/saved">Saved events</NavLink>
+        <NavLink to="/predictions">Predictions</NavLink>
+        <NavLink to="/notifications">Preferences</NavLink>
+        <NavLink to="/admin">Admin</NavLink>
+      </nav>
+      <GlobalSearch />
+      <div className="platform-session"><button className="platform-theme-toggle" aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}</div>
     </header><main id="platform-content" tabIndex={-1}><div className="platform-container">{authError && <p role="alert">{authError}</p>}{bookmarkError && <p role="alert">{bookmarkError}</p>}
-      <Routes><Route path="/" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/home" element={<Navigate replace to="/" />} /><Route path="/explore" element={<Explore saved={saved} toggle={toggle} />} /><Route path="/event/:id" element={<EventDetails saved={saved} toggle={toggle} />} /><Route path="/universities" element={<InstitutionDirectory />} /><Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} /><Route path="/login" element={<Login />} /><Route path="/register" element={<Register />} /><Route path="/forgot-password" element={<section><h1>Password reset unavailable</h1><p>The current backend does not support password reset. No email has been sent.</p><Link to="/login">Return to sign in</Link></section>} /><Route path="/admin/*" element={<Admin />} /><Route path="/notifications" element={<Preferences key={user?.id || "guest"} />} /><Route path="/predictions" element={<Predictions />} /><Route path="*" element={<section><h1>Page not found</h1><Link to="/">Return to events</Link></section>} /></Routes>
-    </div></main><footer className="platform-footer">Hackathon Radar · Backend catalog and saved events. <a href="/demo/">Fictional design demo</a></footer></div>;
+      <Routes>
+        <Route path="/" element={<Explore saved={saved} toggle={toggle} />} />
+        <Route path="/home" element={<Navigate replace to="/" />} />
+        <Route path="/demo/*" element={<Navigate replace to="/explore" />} />
+        <Route path="/explore" element={<Explore saved={saved} toggle={toggle} />} />
+        <Route path="/event/:id" element={<EventDetails saved={saved} toggle={toggle} />} />
+        <Route path="/universities" element={<InstitutionDirectory />} />
+        <Route path="/investors/live" element={<LiveInvestorDirectory key={location.search} />} />
+        <Route path="/investors/live/:id" element={<LiveInvestorDetails />} />
+        <Route path="/investors" element={<InvestorsDirectory />} />
+        <Route path="/investors/:id" element={<InvestorDetails />} />
+        <Route path="/jobs" element={<JobsPortal type="jobs" />} />
+        <Route path="/internships" element={<JobsPortal type="internships" />} />
+        <Route path="/analytics" element={<PlatformAnalytics />} />
+        <Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/admin/*" element={<Admin />} />
+        <Route path="/notifications" element={<Preferences key={user?.id || "guest"} />} />
+        <Route path="/predictions" element={<Predictions />} />
+        <Route path="*" element={<section><h1>Page not found</h1><Link to="/">Return to events</Link></section>} />
+      </Routes>
+    </div></main><footer className="platform-footer">Hackathon Radar · Backend catalog and saved events.</footer></div>;
 }

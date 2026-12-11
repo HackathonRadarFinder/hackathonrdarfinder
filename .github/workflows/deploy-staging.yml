@@ -79,6 +79,41 @@ jobs:
           kubectl apply -f "$RUNNER_TEMP/release/workloads.yaml" -n "$NAMESPACE"
           kubectl rollout status deployment/backend -n "$NAMESPACE" --timeout=300s
           kubectl rollout status deployment/frontend -n "$NAMESPACE" --timeout=300s
+      # Verify application-level readiness after rollout,
+      # including database connectivity and migration status.
+      - name: Verify staging application readiness
+        run: |
+          test -n "$INGRESS_HOST"
+          case "$INGRESS_HOST" in
+            *://*|*/*|*..*|*' '*)
+              echo "Invalid INGRESS_HOST configuration"
+              exit 1
+              ;;
+          esac
+          RESPONSE=$(curl \
+            --fail \
+            --silent \
+            --show-error \
+            --retry 12 \
+            --retry-all-errors \
+            --retry-delay 10 \
+            --retry-max-time 180 \
+            --connect-timeout 10 \
+            --max-time 20 \
+            "https://${INGRESS_HOST}/api/ready")
+
+          printf '%s' "$RESPONSE" | python -c '
+          import json
+          import sys
+
+          data = json.load(sys.stdin)
+          if data.get("status") != "ready":
+              print("Staging readiness check failed")
+              sys.exit(1)
+
+          print("Staging application is ready")
+          '
+
       - name: Release summary
         run: |
           printf 'Namespace: %s\nImage SHA: %s\n' "$NAMESPACE" "$IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"

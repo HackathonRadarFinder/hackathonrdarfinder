@@ -5,6 +5,7 @@ from app.api.routes.duplicate_review import router as duplicate_review_router
 from app.api.routes.dataset_import import router as dataset_import_router
 from app.api.routes.personalized import router as personalized_router
 import time
+import re
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
@@ -16,6 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.routes import (
     events,
     organizations,
+    investors,
     predictions,
     auth,
     notifications,
@@ -25,6 +27,13 @@ from app.api.routes import (
 from app.core.config import settings
 from app.core.exceptions import AppException
 from app.core.logging import configure_logging, get_logger
+from app.core.rate_limit import (
+    extract_client_ip,
+    extract_signed_account_id,
+    is_rate_limit_exempt,
+    rate_limiter,
+    resolve_buckets,
+)
 from app.core.utils import generate_request_id
 
 
@@ -42,6 +51,7 @@ app = FastAPI(
 # Preserve all existing API routes
 app.include_router(events.router)
 app.include_router(organizations.router)
+app.include_router(investors.router)
 app.include_router(predictions.router)
 app.include_router(auth.router)
 app.include_router(notifications.router)
@@ -54,6 +64,8 @@ app.include_router(dataset_import_router)
 app.include_router(personalized_router)
 from app.api.routes.institutions import router as institutions_router
 app.include_router(institutions_router)
+from app.api.routes.analytics import router as analytics_router
+app.include_router(analytics_router)
 # Versioned API routes
 app.include_router(
     api_router,
@@ -74,42 +86,62 @@ async def health_check():
 @app.get("/ready", tags=["Health"])
 def readiness_check():
     """Readiness requires database connectivity and every shipped migration."""
-    from pathlib import Path
-    from alembic.config import Config
-    from alembic.script import ScriptDirectory
-    from sqlalchemy import text
-    from sqlalchemy.exc import SQLAlchemyError
     from app.core.database import engine
-    backend = Path(__file__).resolve().parents[1]
-    config = Config()
-    config.set_main_option("script_location", str(backend / "database" / "migrations"))
-    expected = set(ScriptDirectory.from_config(config).get_heads())
-    try:
-        with engine.connect() as connection:
-            current = set(connection.scalars(text("SELECT version_num FROM alembic_version")))
-        if current != expected:
-            raise AppException(code="SCHEMA_NOT_READY", message="Database migrations are required.", status_code=503)
-    except SQLAlchemyError:
-        raise AppException(code="DATABASE_NOT_READY", message="Database is unavailable or migrations are required.", status_code=503) from None
-    return {"status": "ready", "database": "connected", "migrations": "current"}
+    from app.services.readiness import check_readiness
+    return check_readiness(engine)
 
 
-# Request ID and request logging
+# Rate limiting runs inside request_context_middleware (registered below) so
+# 429 responses receive X-Request-ID and structured request logs.
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    if not settings.RATE_LIMIT_ENABLED or is_rate_limit_exempt(request.url.path):
+        return await call_next(request)
+
+    client_ip = extract_client_ip(request)
+    account_id = extract_signed_account_id(request)
+    buckets = resolve_buckets(request.method, request.url.path, client_ip, account_id)
+    decision = rate_limiter.check_and_record(buckets, settings.RATE_LIMIT_WINDOW_SECONDS)
+
+    if not decision.allowed:
+        return error_response(
+            request,
+            429,
+            "RATE_LIMIT_EXCEEDED",
+            "Rate limit exceeded. Please try again later.",
+            headers={
+                "Retry-After": str(decision.retry_after),
+                "X-RateLimit-Limit": str(decision.limit),
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(decision.reset_at),
+            },
+        )
+
+    response = await call_next(request)
+    response.headers["X-RateLimit-Limit"] = str(decision.limit)
+    response.headers["X-RateLimit-Remaining"] = str(decision.remaining)
+    response.headers["X-RateLimit-Reset"] = str(decision.reset_at)
+    return response
+
+
+# Request ID and request logging (outermost middleware)
 @app.middleware("http")
 async def request_context_middleware(request: Request, call_next):
-    request_id = request.headers.get("X-Request-ID") or generate_request_id()
+    incoming_id = request.headers.get("X-Request-ID", "")
+    request_id = incoming_id if re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', incoming_id) else generate_request_id()
     request.state.request_id = request_id
 
     start_time = time.perf_counter()
 
     try:
         response = await call_next(request)
-    except Exception:
-        logger.exception(
-            "Unhandled request error | request_id=%s method=%s path=%s",
+    except Exception as error:
+        # Driver tracebacks may contain SQL parameters, credentials or user data.
+        logger.error(
+            "Unhandled request error | request_id=%s method=%s error_type=%s",
             request_id,
             request.method,
-            request.url.path,
+            type(error).__name__,
         )
         raise
 
@@ -130,12 +162,14 @@ async def request_context_middleware(request: Request, call_next):
     return response
 
 
-def error_response(request, status_code, code, message, details=None):
+def error_response(request, status_code, code, message, details=None, headers=None):
     request_id = getattr(
         request.state,
         "request_id",
         generate_request_id(),
     )
+    response_headers = dict(headers) if headers else {}
+    response_headers["X-Request-ID"] = request_id
 
     return JSONResponse(
         status_code=status_code,
@@ -146,7 +180,7 @@ def error_response(request, status_code, code, message, details=None):
             "request_id": request_id,
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }),
-        headers={"X-Request-ID": request_id},
+        headers=response_headers,
     )
 
 
@@ -171,6 +205,7 @@ async def http_exception_handler(
         exc.status_code,
         f"HTTP_{exc.status_code}",
         str(exc.detail),
+        headers=exc.headers,
     )
 
 
@@ -196,8 +231,9 @@ async def unexpected_exception_handler(
     exc: Exception,
 ):
     logger.error(
-        "Unhandled application exception",
-        exc_info=(type(exc), exc, exc.__traceback__),
+        "Unhandled application exception | request_id=%s error_type=%s",
+        getattr(request.state, 'request_id', 'unavailable'),
+        type(exc).__name__,
     )
 
     return error_response(
