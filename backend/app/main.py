@@ -40,7 +40,9 @@ app = FastAPI(
 
 
 # Preserve all existing API routes
+from app.api.routes import jobs as jobs_router
 app.include_router(events.router)
+app.include_router(jobs_router.router)
 app.include_router(organizations.router)
 app.include_router(predictions.router)
 app.include_router(auth.router)
