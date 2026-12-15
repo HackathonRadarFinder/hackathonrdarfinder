@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Bookmark, BrainCircuit, BriefcaseBusiness, CalendarCheck, Clock, ExternalLink, GraduationCap, Moon, RefreshCw, Search, Sun, X } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
@@ -819,7 +819,7 @@ function GlobalSearch() {
           type="search"
           value={query}
           maxLength={255}
-          placeholder="Search events, universities, jobs, internships, investors..."
+          placeholder="Search..."
           aria-label="Search events, universities, jobs, internships, and investors"
           onChange={(event) => setQuery(event.target.value)}
         />
@@ -925,11 +925,24 @@ export default function LivePlatform() {
   const location = useLocation();
   const [mobileOpenKey, setMobileOpenKey] = useState(null);
   const mobileOpen = mobileOpenKey === location.key;
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreMenuRef = useRef(null);
+  const closeNavigationMenus = useCallback(() => {
+    setMobileOpenKey(null);
+    setMoreOpen(false);
+  }, []);
   const [dark, setDark] = useState(false);
   const [savedState, setSavedState] = useState({ userId: null, ids: [] });
   const saved = savedState.userId === user?.id ? savedState.ids : [];
   const [bookmarkError, setBookmarkError] = useState(null);
   const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    const closeMoreOnOutsideClick = event => {
+      if (!moreMenuRef.current?.contains(event.target)) setMoreOpen(false);
+    };
+    document.addEventListener('pointerdown', closeMoreOnOutsideClick);
+    return () => document.removeEventListener('pointerdown', closeMoreOnOutsideClick);
+  }, []);
   useEffect(() => {
     if (!user) return;
     const controller = new AbortController();
@@ -954,18 +967,36 @@ export default function LivePlatform() {
   return <div className={`platform ${dark ? 'platform-dark' : ''}`}><a className="platform-skip" href="#platform-content">Skip to content</a>
     <header className="platform-header"><Link className="platform-brand" to="/"><BrainCircuit size={26} />Hackathon <strong>Radar</strong></Link>
       <button className="platform-menu" aria-expanded={mobileOpen} aria-controls="platform-navigation" onClick={() => setMobileOpenKey(mobileOpen ? null : location.key)}>Menu</button>
-      <nav id="platform-navigation" className={mobileOpen ? 'open' : ''} aria-label="Main navigation">
-        <NavLink to="/explore">Explore</NavLink>
-        <NavLink to="/universities">Universities</NavLink>
-        <NavLink to="/investors">Investors</NavLink>
-        <NavLink to="/investors/live">Live investor data</NavLink>
-        <NavLink to="/jobs">Jobs</NavLink>
-        <NavLink to="/internships">Internships</NavLink>
-        <NavLink to="/analytics">Analytics</NavLink>
-        <NavLink to="/saved">Saved events</NavLink>
-        <NavLink to="/predictions">Predictions</NavLink>
-        <NavLink to="/notifications">Preferences</NavLink>
-        <NavLink to="/admin">Admin</NavLink>
+      <nav
+        id="platform-navigation"
+        className={`platform-navigation ${mobileOpen ? 'open' : ''}`}
+        aria-label="Main navigation"
+      >
+        <div className="platform-primary-links">
+          <NavLink to="/explore" onClick={closeNavigationMenus}>Explore</NavLink>
+          <NavLink to="/universities" onClick={closeNavigationMenus}>Universities</NavLink>
+          <NavLink to="/investors" onClick={closeNavigationMenus}>Investors</NavLink>
+          <NavLink to="/investors/live" onClick={closeNavigationMenus}>Live</NavLink>
+          <NavLink to="/jobs" onClick={closeNavigationMenus}>Jobs</NavLink>
+          <NavLink to="/internships" onClick={closeNavigationMenus}>Internships</NavLink>
+        </div>
+        <details
+          ref={moreMenuRef}
+          className="platform-more"
+          open={mobileOpen || moreOpen}
+          onToggle={event => {
+            if (!mobileOpen) setMoreOpen(event.currentTarget.open);
+          }}
+        >
+          <summary aria-label="More navigation links">More</summary>
+          <div className="platform-more-menu">
+            <NavLink to="/analytics" onClick={closeNavigationMenus}>Analytics</NavLink>
+            <NavLink to="/saved" onClick={closeNavigationMenus}>Saved Events</NavLink>
+            <NavLink to="/predictions" onClick={closeNavigationMenus}>Predictions</NavLink>
+            <NavLink to="/notifications" onClick={closeNavigationMenus}>Preferences</NavLink>
+            <NavLink to="/admin" onClick={closeNavigationMenus}>Admin</NavLink>
+          </div>
+        </details>
       </nav>
       <GlobalSearch />
       <div className="platform-session"><button className="platform-theme-toggle" aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}</div>
