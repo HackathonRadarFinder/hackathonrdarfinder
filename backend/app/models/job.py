@@ -1,52 +1,60 @@
-from __future__ import annotations
-
-from datetime import datetime, timezone
-from typing import Any
-
-from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
-
+"""Jobs and internships (SRS JOB-01..JOB-03)."""
+import uuid
+from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, Uuid
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.sql import func
 from app.core.database import Base
 
 
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+class Employer(Base):
+    __tablename__ = 'employers'
+    __table_args__ = (UniqueConstraint('normalized_name', name='uq_employers_normalized_name'),)
+    id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), nullable=False)
+    normalized_name = Column(String(255), nullable=False)
+    website = Column(String(500))
+    country = Column(String(100))
+    source_url = Column(String(500))
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
 
 
-class FresherJob(Base):
-    __tablename__ = "fresher_jobs"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    company: Mapped[str] = mapped_column(String(255), nullable=False, default="")
-    location: Mapped[str] = mapped_column(String(255), nullable=False, default="")
-    apply_url: Mapped[str] = mapped_column(Text, nullable=False)
-    canonical_url: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    dedup_key: Mapped[str] = mapped_column(String(128), nullable=False, unique=True, index=True)
-    source: Mapped[str] = mapped_column(String(100), nullable=False, default="scraper")
-    is_senior_override: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+class Job(Base):
+    __tablename__ = 'jobs'
+    __table_args__ = (
+        UniqueConstraint('source', 'external_id', name='uq_jobs_source_external_id'),
+        Index('ix_jobs_employer_id', 'employer_id'),
+        Index('ix_jobs_canonical_url', 'canonical_url'),
+        Index('ix_jobs_active_window', 'archived_at', 'first_published_at'),
+        Index('ix_jobs_type_country', 'job_type', 'country', 'first_published_at'),
     )
+    id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    employer_id = Column(Uuid(as_uuid=True), ForeignKey('employers.id'), nullable=False)
+    title = Column(String(255), nullable=False)
+    job_type = Column(String(30), nullable=False)  # job, internship, apprenticeship
+    seniority = Column(String(30))  # entry, mid, senior (senior-only is excluded from fresher views)
+    country = Column(String(100))
+    city = Column(String(150))
+    location_text = Column(String(255))
+    remote_mode = Column(String(20))  # remote, hybrid, onsite
+    compensation_text = Column(String(255))  # only when published by the source
+    skills = Column(JSON().with_variant(JSONB(), 'postgresql'))
+    eligibility = Column(Text)
+    experience_min_years = Column(Integer)
+    experience_max_years = Column(Integer)
+    apply_url = Column(String(500), nullable=False)
+    canonical_url = Column(String(500))
+    source = Column(String(100), nullable=False)
+    source_url = Column(String(500))
+    external_id = Column(String(150))  # requisition / source job id
+    posted_at = Column(DateTime)
+    first_published_at = Column(DateTime, nullable=False)
+    closes_at = Column(DateTime)
+    first_seen_at = Column(DateTime, nullable=False, server_default=func.now())
+    last_seen_at = Column(DateTime, nullable=False, server_default=func.now())
+    last_checked_at = Column(DateTime, nullable=False, server_default=func.now())
+    archived_at = Column(DateTime)
 
 
-class JobIngestRun(Base):
-    __tablename__ = "job_ingest_runs"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="running")
-    metrics: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
-    fetched_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    inserted_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    updated_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    skipped_senior_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    archived_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+# PostgreSQL-only GIN index for JSONB containment filters (skills @> ...). The migration skips it on SQLite.
+Index('ix_jobs_skills_gin', Job.skills, postgresql_using='gin')

@@ -1,41 +1,43 @@
+﻿from __future__ import annotations
+
 import argparse
-import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.services.job_ingestion import run_job_ingestion_cycle
+from app.services.job_ingestion import run_job_ingestion
 
-INTERVAL_SECONDS = 3600  # Every 60 minutes
-
-
-def _load_source_feeds() -> list[dict[str, str]] | None:
-    raw = os.getenv("JOB_FEEDS_JSON", "").strip()
-    if not raw:
-        return None
-    parsed = json.loads(raw)
-    if not isinstance(parsed, list):
-        raise ValueError("JOB_FEEDS_JSON must be a JSON list of {'name': ..., 'url': ...} objects")
-    feeds: list[dict[str, str]] = []
-    for item in parsed:
-        if not isinstance(item, dict) or not item.get("url"):
-            raise ValueError("Each feed in JOB_FEEDS_JSON must be an object with a 'url' field")
-        feeds.append({
-            "name": str(item.get("name") or item["url"]),
-            "url": str(item["url"]),
-        })
-    return feeds
+INTERVAL_SECONDS = int(os.getenv("JOB_INGEST_INTERVAL_SECONDS", "3600"))
 
 
-def execute_once() -> int:
+def fetch_candidate_jobs() -> list[dict[str, Any]]:
+    """Return candidate job records for ingestion. Override or patch in tests/collectors."""
+    return []
+
+
+def execute_once(
+    db: Session | None = None,
+    records: list[dict[str, Any]] | None = None,
+) -> int:
+    """Run a single job ingestion pass and return exit code (0 = ok, 1 = failed)."""
+    payloads = fetch_candidate_jobs() if records is None else records
     try:
-        source_feeds = _load_source_feeds()
-        with SessionLocal() as db:
-            summary = run_job_ingestion_cycle(db, source_feeds=source_feeds)
-            db.commit()
-            print(json.dumps({"timestamp": datetime.now(timezone.utc).isoformat(), **summary}))
+        result = run_job_ingestion(payloads, db=db, source="worker")
+        if result["status"] == "failed" and result["items_seen"] > 0:
+            print(
+                f"Job ingestion failed ({result['items_failed']} errors)",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"Job ingestion {result['status']}: seen={result['items_seen']} "
+            f"new={result['items_new']} updated={result['items_updated']} "
+            f"failed={result['items_failed']}"
+        )
         return 0
     except Exception as exc:
         print(f"Job ingestion failed; transaction rolled back: {exc}", file=sys.stderr)
@@ -44,7 +46,7 @@ def execute_once() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Hourly fresher jobs and internships ingestion worker."
+        description="Jobs and internships ingestion worker."
     )
     parser.add_argument(
         "--once",
@@ -60,10 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.once:
-        return execute_once()
+        return execute_once(db=SessionLocal())
 
     while True:
-        execute_once()
+        execute_once(db=SessionLocal())
         time.sleep(max(1, args.interval_seconds))
 
 

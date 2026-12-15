@@ -1,30 +1,15 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
+from datetime import datetime, timezone
 import re
-import time
-from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Iterable
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-import requests
-from bs4 import BeautifulSoup
 from sqlalchemy.orm import Session
 
-from app.models.job import FresherJob, JobIngestRun
-
-SENIOR_TITLE_PATTERNS = [
-    r"\bsenior\b",
-    r"\bsr\.?\b",
-    r"\blead\b",
-    r"\bprincipal\b",
-    r"\bstaff\b",
-    r"\bmanager\b",
-    r"\bdirector\b",
-    r"\bhead of\b",
-    r"\bvp\b",
-    r"\bvice president\b",
-    r"\barchitect\b",
-]
+from app.core.database import SessionLocal
+from app.models.ingest_run import IngestRun
+from app.models.job import Employer, Job
 
 TRACKING_QUERY_PARAMS = {
     "utm_source",
@@ -37,13 +22,20 @@ TRACKING_QUERY_PARAMS = {
     "gh_jid",
 }
 
+ALLOWED_JOB_TYPES = {"job", "internship", "apprenticeship"}
+ALLOWED_SENIORITIES = {"entry", "mid", "senior"}
+ALLOWED_REMOTE_MODES = {"remote", "hybrid", "onsite"}
+
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def canonicalize_url(url: str) -> str:
-    parsed = urlparse((url or "").strip())
+def canonicalize_url(url: str | None) -> str:
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    parsed = urlparse(raw)
     scheme = (parsed.scheme or "https").lower()
     netloc = parsed.netloc.lower()
     path = re.sub(r"/+$", "", parsed.path or "/") or "/"
@@ -56,243 +48,354 @@ def canonicalize_url(url: str) -> str:
     return urlunparse((scheme, netloc, path, "", query, ""))
 
 
-def build_dedup_key(title: str, employer: str, location: str | None) -> str:
-    norm_title = re.sub(r"\s+", " ", (title or "").strip().lower())
-    norm_emp = re.sub(r"\s+", " ", (employer or "").strip().lower())
-    norm_loc = re.sub(r"\s+", " ", (location or "unknown").strip().lower())
+def normalize_name(value: str | None) -> str:
+    cleaned = re.sub(r"\s+", " ", (value or "").strip().lower())
+    return cleaned
+
+
+def build_dedup_key(title: str, employer: str | None, location: str | None) -> str:
+    norm_title = normalize_name(title)
+    norm_emp = normalize_name(employer)
+    norm_loc = normalize_name(location) or "unknown"
     return f"{norm_emp}::{norm_title}::{norm_loc}"
 
 
-def is_senior_role(
-    title: str,
-    experience_range: str | None = None,
-    allow_exception: bool = False,
-) -> bool:
-    if allow_exception:
-        return False
-
-    text = (title or "").lower()
-    if any(re.search(pattern, text) for pattern in SENIOR_TITLE_PATTERNS):
-        return True
-
-    if experience_range:
-        years = [
-            int(m)
-            for m in re.findall(
-                r"\b(\d+)\s*\+?\s*(?:yrs?|years?)\b", experience_range.lower()
-            )
-        ]
-        if years and min(years) > 2:
-            return True
-
-    return False
+def _normalize_job_type(raw_type: str | None) -> str:
+    val = normalize_name(raw_type)
+    if val in ALLOWED_JOB_TYPES:
+        return val
+    if "intern" in val:
+        return "internship"
+    if "apprent" in val:
+        return "apprenticeship"
+    return "job"
 
 
-def fetch_with_backoff(
-    url: str,
-    max_retries: int = 3,
-    base_delay: float = 2.0,
-    timeout: float = 15.0,
-) -> str:
-    headers = {
-        "User-Agent": "HackathonRadarJobBot/1.0 (+https://github.com)",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    }
-    last_exc: Exception | None = None
-
-    for attempt in range(max_retries + 1):
-        try:
-            response = requests.get(url, headers=headers, timeout=timeout)
-            if response.status_code == 429 or response.status_code >= 500:
-                if attempt < max_retries:
-                    sleep_for = base_delay * (2**attempt)
-                    time.sleep(sleep_for)
-                    continue
-            response.raise_for_status()
-            return response.text
-        except requests.RequestException as exc:
-            last_exc = exc
-            if attempt < max_retries:
-                sleep_for = base_delay * (2**attempt)
-                time.sleep(sleep_for)
-            else:
-                raise
-
-    raise RuntimeError(f"Failed fetching {url}") from last_exc
+def _normalize_seniority(raw_seniority: str | None) -> str | None:
+    if not raw_seniority:
+        return None
+    val = normalize_name(raw_seniority)
+    if val in ALLOWED_SENIORITIES:
+        return val
+    if any(k in val for k in ("fresher", "junior", "entry", "grad", "new grad", "0-1")):
+        return "entry"
+    if any(k in val for k in ("senior", "sr", "lead", "staff", "principal")):
+        return "senior"
+    if any(k in val for k in ("mid", "intermediate")):
+        return "mid"
+    return None
 
 
-def parse_jobs_html(html: str, source_name: str, base_url: str) -> list[dict[str, Any]]:
-    soup = BeautifulSoup(html, "html.parser")
-    items: list[dict[str, Any]] = []
+def _normalize_remote_mode(raw_mode: str | None, location_text: str | None) -> str | None:
+    combined = f"{raw_mode or ''} {location_text or ''}".lower()
+    if "remote" in combined:
+        return "remote"
+    if "hybrid" in combined:
+        return "hybrid"
+    if "onsite" in combined or "on-site" in combined or "in-office" in combined:
+        return "onsite"
+    return None
 
-    for card in soup.select("[data-job-posting], .job-card, article.job"):
-        title_el = card.select_one("[data-job-title], .job-title, h2, h3, a")
-        emp_el = card.select_one("[data-employer], .company-name, .employer")
-        loc_el = card.select_one("[data-location], .job-location, .location")
-        link_el = card.select_one("a[href]")
-        req_el = card.select_one("[data-req-id]")
 
-        title = title_el.get_text(" ", strip=True) if title_el else ""
-        employer = emp_el.get_text(" ", strip=True) if emp_el else "unknown"
-        location = loc_el.get_text(" ", strip=True) if loc_el else "unknown"
-        href = link_el.get("href", "").strip() if link_el else base_url
-        if href.startswith("/"):
-            parsed_base = urlparse(base_url)
-            href = f"{parsed_base.scheme}://{parsed_base.netloc}{href}"
+def _normalize_skills(raw_skills: Any) -> list[str] | None:
+    if raw_skills is None:
+        return None
+    if isinstance(raw_skills, list):
+        items = [str(s).strip() for s in raw_skills if str(s).strip()]
+        return items or None
+    if isinstance(raw_skills, str):
+        items = [s.strip() for s in re.split(r"[,;|]", raw_skills) if s.strip()]
+        return items or None
+    return None
 
-        if not title or not href:
-            continue
 
-        items.append(
-            {
-                "title": title,
-                "employer": employer,
-                "requisition_id": req_el.get("data-req-id") if req_el else None,
-                "job_type": "fresher",
-                "location": location,
-                "remote_mode": "unknown",
-                "compensation": None,
-                "required_skills": [],
-                "eligibility": "fresher / entry-level",
-                "experience_range": "0-2 years",
-                "application_url": href,
-                "source": source_name,
-                "posted_at": utc_now(),
-                "allow_senior_exception": False,
-            }
-        )
+def get_or_create_employer(
+    db: Session,
+    *,
+    name: str,
+    website: str | None = None,
+    country: str | None = None,
+    source_url: str | None = None,
+) -> Employer:
+    clean_name = re.sub(r"\s+", " ", (name or "").strip()) or "Unknown Employer"
+    norm_name = normalize_name(clean_name) or "unknown employer"
 
-    return items
+    existing = db.query(Employer).filter(Employer.normalized_name == norm_name).first()
+    if existing:
+        if website and not existing.website:
+            existing.website = website[:500]
+        if country and not existing.country:
+            existing.country = country[:100]
+        if source_url and not existing.source_url:
+            existing.source_url = source_url[:500]
+        return existing
+
+    employer = Employer(
+        name=clean_name[:255],
+        normalized_name=norm_name[:255],
+        website=(website[:500] if website else None),
+        country=(country[:100] if country else None),
+        source_url=(source_url[:500] if source_url else None),
+    )
+    db.add(employer)
+    db.flush()
+    return employer
 
 
 def _find_existing_job(
-    db: Session, payload: dict[str, Any], canonical_url: str, dedup_key: str
-) -> FresherJob | None:
-    by_url = db.query(FresherJob).filter(FresherJob.canonical_url == canonical_url).first()
-    if by_url:
-        return by_url
-
-    return db.query(FresherJob).filter(FresherJob.dedup_key == dedup_key).first()
-
-
-def archive_expired_jobs(db: Session, max_age_days: int = 14) -> int:
-    now = utc_now()
-    cutoff = now - timedelta(days=max_age_days)
-
-    active_jobs = db.query(FresherJob).filter(FresherJob.is_archived.is_(False)).all()
-    archived_count = 0
-
-    for job in active_jobs:
-        published_ref = job.posted_at
-        if published_ref and published_ref.tzinfo is None:
-            published_ref = published_ref.replace(tzinfo=timezone.utc)
-
-        expiry_ref = job.expires_at
-        if expiry_ref and expiry_ref.tzinfo is None:
-            expiry_ref = expiry_ref.replace(tzinfo=timezone.utc)
-
-        should_archive = False
-        if published_ref and published_ref <= cutoff:
-            should_archive = True
-        elif expiry_ref and expiry_ref <= now:
-            should_archive = True
-
-        if should_archive:
-            job.is_archived = True
-            job.archived_at = now
-            archived_count += 1
-
-    return archived_count
-
-
-def ingest_job_records(db: Session, raw_jobs: list[dict[str, Any]]) -> dict[str, int]:
-    now = utc_now()
-    stats = {
-        "fetched": len(raw_jobs),
-        "excluded_senior": 0,
-        "inserted": 0,
-        "updated": 0,
-        "archived": 0,
-    }
-
-    for item in raw_jobs:
-        if is_senior_role(
-            title=item.get("title", ""),
-            experience_range=item.get("experience_range"),
-            allow_exception=bool(item.get("allow_senior_exception", False)),
-        ):
-            stats["excluded_senior"] += 1
-            continue
-
-        canonical_url = canonicalize_url(item["application_url"])
-        company_val = (item.get("employer") or item.get("company") or "").strip()
-        dedup_key = build_dedup_key(
-            title=item.get("title", ""),
-            employer=company_val,
-            location=item.get("location", ""),
+    db: Session,
+    *,
+    source: str,
+    external_id: str | None,
+    canonical_url: str | None,
+    apply_url: str | None,
+) -> Job | None:
+    if external_id:
+        match = (
+            db.query(Job)
+            .filter(Job.source == source, Job.external_id == external_id)
+            .first()
         )
+        if match:
+            return match
 
-        existing = _find_existing_job(db, item, canonical_url, dedup_key)
-        if existing:
-            existing.last_seen_at = now
-            existing.title = (item.get("title") or existing.title).strip()
-            existing.company = company_val or existing.company
-            existing.location = (item.get("location") or existing.location).strip()
-            existing.apply_url = (item.get("application_url") or existing.apply_url).strip()
-            existing.canonical_url = canonical_url
-            existing.is_archived = False
-            existing.archived_at = None
-            stats["updated"] += 1
-        else:
-            job = FresherJob(
-                title=item["title"].strip(),
-                company=company_val,
-                location=(item.get("location") or "").strip(),
-                apply_url=item["application_url"].strip(),
-                canonical_url=canonical_url,
-                dedup_key=dedup_key,
-                source=(item.get("source") or "scraper").strip(),
-                is_senior_override=bool(item.get("allow_senior_exception", False)),
-                is_archived=False,
-                posted_at=item.get("posted_at") or now,
-                expires_at=item.get("closing_at") or item.get("expires_at"),
-                last_seen_at=now,
+    for url_candidate in (canonical_url, apply_url):
+        if url_candidate:
+            match = (
+                db.query(Job)
+                .filter(
+                    (Job.canonical_url == url_candidate) | (Job.apply_url == url_candidate)
+                )
+                .first()
             )
-            db.add(job)
-            stats["inserted"] += 1
-
-    stats["archived"] = archive_expired_jobs(db, max_age_days=14)
-    db.commit()
-    return stats
+            if match:
+                return match
+    return None
 
 
-def run_job_ingestion_cycle(
-    db: Session, source_feeds: list[dict[str, str]] | None = None
-) -> dict[str, Any]:
-    run_log = JobIngestRun(started_at=utc_now(), status="running", metrics={})
-    db.add(run_log)
+def upsert_job_record(db: Session, payload: dict[str, Any], *, now: datetime | None = None) -> tuple[Job, bool]:
+    """Insert or update a Job row. Returns (job, is_new)."""
+    ts = now or utc_now()
+
+    title = re.sub(r"\s+", " ", str(payload.get("title") or "").strip())
+    if not title:
+        raise ValueError("Job payload missing required 'title'")
+
+    raw_apply_url = str(payload.get("apply_url") or payload.get("url") or "").strip()
+    canonical_url = canonicalize_url(payload.get("canonical_url") or raw_apply_url)
+    apply_url = canonicalize_url(raw_apply_url) or canonical_url
+    if not apply_url:
+        raise ValueError("Job payload missing required 'apply_url'")
+
+    source = str(payload.get("source") or "unknown").strip()[:100] or "unknown"
+    raw_ext_id = payload.get("external_id")
+    external_id = str(raw_ext_id).strip()[:150] if raw_ext_id else None
+
+    employer_name = (
+        payload.get("employer_name")
+        or payload.get("company")
+        or payload.get("employer")
+        or "Unknown Employer"
+    )
+    location_text = payload.get("location_text") or payload.get("location")
+    employer = get_or_create_employer(
+        db,
+        name=str(employer_name),
+        website=payload.get("employer_website"),
+        country=payload.get("country"),
+        source_url=payload.get("source_url") or apply_url,
+    )
+
+    job_type = _normalize_job_type(payload.get("job_type"))
+    seniority = _normalize_seniority(payload.get("seniority"))
+    remote_mode = _normalize_remote_mode(payload.get("remote_mode"), location_text)
+    skills = _normalize_skills(payload.get("skills"))
+
+    posted_at = payload.get("posted_at")
+    first_published_at = payload.get("first_published_at") or posted_at or ts
+    closes_at = payload.get("closes_at")
+
+    existing = _find_existing_job(
+        db,
+        source=source,
+        external_id=external_id,
+        canonical_url=canonical_url,
+        apply_url=apply_url,
+    )
+
+    if existing:
+        existing.employer_id = employer.id
+        existing.title = title[:255]
+        existing.job_type = job_type
+        if seniority is not None:
+            existing.seniority = seniority
+        if payload.get("country") is not None:
+            existing.country = str(payload["country"])[:100]
+        if payload.get("city") is not None:
+            existing.city = str(payload["city"])[:150]
+        if location_text is not None:
+            existing.location_text = str(location_text)[:255]
+        if remote_mode is not None:
+            existing.remote_mode = remote_mode
+        if payload.get("compensation_text") is not None:
+            existing.compensation_text = str(payload["compensation_text"])[:255]
+        if skills is not None:
+            existing.skills = skills
+        if payload.get("eligibility") is not None:
+            existing.eligibility = str(payload["eligibility"])
+        if payload.get("experience_min_years") is not None:
+            existing.experience_min_years = int(payload["experience_min_years"])
+        if payload.get("experience_max_years") is not None:
+            existing.experience_max_years = int(payload["experience_max_years"])
+        existing.apply_url = apply_url[:500]
+        if canonical_url:
+            existing.canonical_url = canonical_url[:500]
+        existing.source = source
+        if payload.get("source_url"):
+            existing.source_url = str(payload["source_url"])[:500]
+        if external_id:
+            existing.external_id = external_id
+        if posted_at is not None:
+            existing.posted_at = posted_at
+        if closes_at is not None:
+            existing.closes_at = closes_at
+        existing.last_seen_at = ts
+        existing.last_checked_at = ts
+        db.flush()
+        return existing, False
+
+    job = Job(
+        employer_id=employer.id,
+        title=title[:255],
+        job_type=job_type,
+        seniority=seniority,
+        country=(str(payload["country"])[:100] if payload.get("country") else None),
+        city=(str(payload["city"])[:150] if payload.get("city") else None),
+        location_text=(str(location_text)[:255] if location_text else None),
+        remote_mode=remote_mode,
+        compensation_text=(
+            str(payload["compensation_text"])[:255]
+            if payload.get("compensation_text")
+            else None
+        ),
+        skills=skills,
+        eligibility=(str(payload["eligibility"]) if payload.get("eligibility") else None),
+        experience_min_years=(
+            int(payload["experience_min_years"])
+            if payload.get("experience_min_years") is not None
+            else None
+        ),
+        experience_max_years=(
+            int(payload["experience_max_years"])
+            if payload.get("experience_max_years") is not None
+            else None
+        ),
+        apply_url=apply_url[:500],
+        canonical_url=(canonical_url[:500] if canonical_url else None),
+        source=source,
+        source_url=(str(payload["source_url"])[:500] if payload.get("source_url") else None),
+        external_id=external_id,
+        posted_at=posted_at,
+        first_published_at=first_published_at,
+        closes_at=closes_at,
+        first_seen_at=ts,
+        last_seen_at=ts,
+        last_checked_at=ts,
+    )
+    db.add(job)
     db.flush()
+    return job, True
 
-    collected: list[dict[str, Any]] = []
-    feeds = source_feeds or []
+
+def run_job_ingestion(
+    records: Iterable[dict[str, Any]],
+    *,
+    db: Session | None = None,
+    source: str | None = None,
+) -> dict[str, Any]:
+    owns_session = db is None
+    session = db or SessionLocal()
+    started_at = utc_now()
+
+    run = IngestRun(
+        area="jobs",
+        source=(source[:100] if source else None),
+        status="running",
+        started_at=started_at,
+        items_seen=0,
+        items_new=0,
+        items_updated=0,
+        items_failed=0,
+        retry_count=0,
+    )
+    session.add(run)
+    session.flush()
+
+    seen = 0
+    created = 0
+    updated = 0
+    failed = 0
+    errors: list[str] = []
 
     try:
-        for feed in feeds:
-            html = fetch_with_backoff(feed["url"])
-            collected.extend(
-                parse_jobs_html(html, source_name=feed["name"], base_url=feed["url"])
-            )
+        for item in records:
+            seen += 1
+            payload = dict(item)
+            if source and not payload.get("source"):
+                payload["source"] = source
+            try:
+                with session.begin_nested():
+                    _, is_new = upsert_job_record(session, payload, now=started_at)
+                if is_new:
+                    created += 1
+                else:
+                    updated += 1
+            except Exception as exc:
+                failed += 1
+                errors.append(str(exc))
 
-        stats = ingest_job_records(db, collected)
-        run_log.status = "success"
-        run_log.finished_at = utc_now()
-        run_log.metrics = stats
-        db.commit()
-        return {"run_id": run_log.id, "status": "success", **stats}
+        finished_at = utc_now()
+        run.items_seen = seen
+        run.items_new = created
+        run.items_updated = updated
+        run.items_failed = failed
+        run.finished_at = finished_at
+
+        if failed == 0:
+            run.status = "success"
+        elif created > 0 or updated > 0:
+            run.status = "partial"
+            run.error_message = "; ".join(errors)[:2000]
+        else:
+            run.status = "failed"
+            run.error_message = "; ".join(errors)[:2000]
+
+        if owns_session:
+            session.commit()
+        else:
+            session.flush()
+
+        return {
+            "run_id": str(run.id),
+            "status": run.status,
+            "items_seen": seen,
+            "items_new": created,
+            "items_updated": updated,
+            "items_failed": failed,
+        }
     except Exception as exc:
-        run_log.status = "failed"
-        run_log.finished_at = utc_now()
-        run_log.error_code = type(exc).__name__
-        run_log.metrics = {"collected_before_error": len(collected)}
-        db.commit()
+        if owns_session:
+            session.rollback()
+        run.status = "failed"
+        run.finished_at = utc_now()
+        run.items_seen = seen
+        run.items_new = created
+        run.items_updated = updated
+        run.items_failed = max(failed, 1)
+        run.error_message = str(exc)[:2000]
+        if owns_session:
+            session.commit()
         raise
+    finally:
+        if owns_session:
+            session.close()
