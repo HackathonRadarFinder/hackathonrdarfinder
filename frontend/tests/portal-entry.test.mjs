@@ -50,12 +50,12 @@ test('investor directory and detail expose only supported portfolio filters', ()
   assert.match(live, /api\.investor\(id, filters, signal\)/);
 });
 
-test('Jobs and Internships use JobsPortal and clearly state the API limitation', () => {
+test('Jobs and Internships use JobsPortal wired to live jobs and internships APIs', () => {
   assert.match(live, /Route path="\/jobs" element=\{<JobsPortal type="jobs" \/>}/);
   assert.match(live, /Route path="\/internships" element=\{<JobsPortal type="internships" \/>}/);
-  assert.match(jobsPortal, /Listings are not available yet\. The current backend does not provide Jobs or Internships APIs\./);
-  assert.doesNotMatch(jobsPortal, /\bapi\.(jobs|internships)\b/);
-  assert.doesNotMatch(jobsPortal, /jobs-card|listings\.map/);
+  assert.match(jobsPortal, /api\.jobs/);
+  assert.match(jobsPortal, /api\.internships/);
+  assert.match(jobsPortal, /items\.map/);
 });
 
 test('JobsPortal initializes its keyword from q and GlobalSearch preserves q in both destinations', () => {
