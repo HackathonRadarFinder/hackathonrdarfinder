@@ -1,6 +1,7 @@
-import { useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BriefcaseBusiness } from 'lucide-react';
+import { api, safeEventUrl } from '../services/apiClient';
 import './jobs-portal.css';
 
 const EMPTY_FILTERS = {
@@ -12,8 +13,6 @@ const EMPTY_FILTERS = {
   employer: '',
 };
 
-const UNAVAILABLE_MESSAGE = 'Listings are not available yet. The current backend does not provide Jobs or Internships APIs.';
-
 export default function JobsPortal({ type = 'jobs' }) {
   const isInternship = type === 'internships';
   const heading = isInternship ? 'Internships' : 'Jobs';
@@ -23,9 +22,66 @@ export default function JobsPortal({ type = 'jobs' }) {
     query,
     values: { ...EMPTY_FILTERS, role: query },
   }));
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
   const filters = filterState.query === query
     ? filterState.values
     : { ...filterState.values, role: query };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+
+    const skillsList = filters.skills
+      .split(',')
+      .map(s => s.trim().toLowerCase())
+      .filter(Boolean);
+
+    const requestFilters = {
+      role: filters.role,
+      location: filters.location,
+      remoteMode: filters.remoteMode,
+      skills: skillsList,
+      postedWithinDays: filters.postedWithinDays,
+      employer: filters.employer,
+      page: 1,
+      pageSize: 20,
+    };
+
+    const fetchListings = isInternship ? api.internships : api.jobs;
+    fetchListings(requestFilters, controller.signal)
+      .then(result => {
+        setItems(result.data || []);
+        setTotal(result.total ?? 0);
+      })
+      .catch(err => {
+        if (err.name !== 'AbortError') {
+          setItems([]);
+          setTotal(0);
+          setError(err.message || `Unable to load ${heading.toLowerCase()}.`);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [
+    isInternship,
+    heading,
+    filters.role,
+    filters.location,
+    filters.remoteMode,
+    filters.skills,
+    filters.postedWithinDays,
+    filters.employer,
+  ]);
 
   function updateFilter(name, value) {
     setFilterState(current => {
@@ -38,10 +94,11 @@ export default function JobsPortal({ type = 'jobs' }) {
 
   function clearFilters() {
     setFilterState({
-        query,
-        values: { ...EMPTY_FILTERS, role: query },
+      query,
+      values: { ...EMPTY_FILTERS, role: query },
     });
   }
+
   return (
     <section className="jobs-portal">
       <div className="jobs-hero">
@@ -57,7 +114,7 @@ export default function JobsPortal({ type = 'jobs' }) {
 
       <div className="jobs-summary">
         <div>
-          <strong>Unavailable</strong>
+          <strong>{loading ? '...' : total}</strong>
           <span>{heading} listings</span>
         </div>
         <div>
@@ -65,7 +122,7 @@ export default function JobsPortal({ type = 'jobs' }) {
           <span>Current keyword</span>
         </div>
         <div>
-          <strong>Unsupported</strong>
+          <strong>{loading ? 'Loading' : error ? 'Offline' : 'Live'}</strong>
           <span>Backend listings API</span>
         </div>
       </div>
@@ -149,7 +206,58 @@ export default function JobsPortal({ type = 'jobs' }) {
               <p>Browse opportunities matching your interests.</p>
             </div>
           </div>
-          <p className="jobs-message" role="status">{UNAVAILABLE_MESSAGE}</p>
+
+          {loading ? (
+            <p className="jobs-message" role="status">Loading {heading.toLowerCase()}...</p>
+          ) : error ? (
+            <p className="jobs-message" role="alert">{error}</p>
+          ) : items.length === 0 ? (
+            <p className="jobs-message" role="status">
+              No active {heading.toLowerCase()} found right now. New roles are ingested automatically within a 14-day window.
+            </p>
+          ) : (
+            <div className="jobs-list">
+              {items.map(job => {
+                const applyHref = safeEventUrl(job.apply_url);
+                return (
+                  <article key={job.id} className="job-card">
+                    <div className="job-card-header">
+                      <div>
+                        <span className="job-employer">{job.employer}</span>
+                        <h3>{job.title}</h3>
+                      </div>
+                      {job.remote_mode && <span className="job-badge">{job.remote_mode}</span>}
+                    </div>
+
+                    <div className="job-meta">
+                      <span>{job.location || 'Location unknown'}</span>
+                      {job.compensation && <span> • {job.compensation}</span>}
+                      {job.eligibility && <span> • {job.eligibility}</span>}
+                    </div>
+
+                    {Array.isArray(job.skills) && job.skills.length > 0 && (
+                      <div className="job-skills">
+                        {job.skills.map(skill => (
+                          <span key={skill} className="job-skill-tag">{skill}</span>
+                        ))}
+                      </div>
+                    )}
+
+                    {applyHref && (
+                      <a
+                        className="job-apply-link"
+                        href={applyHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Apply →
+                      </a>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </section>
