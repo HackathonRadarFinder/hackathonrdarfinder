@@ -167,7 +167,7 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       if (filters.postedWithinDays) params.set('posted_within_days', String(filters.postedWithinDays));
       if (filters.employer?.trim()) params.set('employer', filters.employer.trim());
 
-      const result = await request(`/jobs/?${params}`, { signal, authenticated: false });
+      const result = await request(`/jobs?${params}`, { signal, authenticated: false });
       if (!Array.isArray(result.data) || !Number.isInteger(result.total) ||
           !Number.isInteger(result.page)) {
         throw new Error('Invalid jobs page response.');
@@ -186,7 +186,7 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       if (filters.postedWithinDays) params.set('posted_within_days', String(filters.postedWithinDays));
       if (filters.employer?.trim()) params.set('employer', filters.employer.trim());
 
-      const result = await request(`/internships/?${params}`, { signal, authenticated: false });
+      const result = await request(`/internships?${params}`, { signal, authenticated: false });
       if (!Array.isArray(result.data) || !Number.isInteger(result.total) ||
           !Number.isInteger(result.page)) {
         throw new Error('Invalid internships page response.');
