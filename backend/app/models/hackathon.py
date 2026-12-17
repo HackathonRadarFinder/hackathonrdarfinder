@@ -1,6 +1,7 @@
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, JSON, String, Text, func, true
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, func, true
 from sqlalchemy.orm import relationship
 from app.core.database import Base
+from sqlalchemy import Float
 
 
 class Hackathon(Base):
@@ -40,6 +41,10 @@ class Hackathon(Base):
 
     state = Column(String(100), index=True)
     institution_id = Column(Integer, ForeignKey("institutions.id"), index=True)
+    institution_match_status = Column(String(30), nullable=True)
+    institution_match_score = Column(Float, nullable=True)
+    institution_country = Column(String(100), nullable=True)
+    external_institution_id = Column(String(120), nullable=True, index=True)
     registration_url = Column(String(500))
     eligibility = Column(Text)
 
