@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Bookmark, BrainCircuit, BriefcaseBusiness, CalendarCheck, Clock, ExternalLink, GraduationCap, Moon, RefreshCw, Search, Sun, X } from 'lucide-react';
+import { Bookmark, BrainCircuit, BriefcaseBusiness, CalendarCheck, ChartNoAxesCombined, Clock, Compass, ExternalLink, GraduationCap, HandCoins, Menu, Moon, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, Settings2, Shield, Sun, X } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { api, safeEventUrl } from './services/apiClient';
 import { matchCareerRecommendations, normalizeBackendRecommendations } from './utils/recommendations';
@@ -923,13 +923,19 @@ function GlobalSearch() {
 export default function LivePlatform() {
   const { user, logout, isLoading, authError } = useAuth();
   const location = useLocation();
-  const [mobileOpenKey, setMobileOpenKey] = useState(null);
-  const mobileOpen = mobileOpenKey === location.key;
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreMenuRef = useRef(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.matchMedia('(min-width: 761px) and (max-width: 1100px)').matches);
+  const [isMobileNavigation, setIsMobileNavigation] = useState(() => window.matchMedia('(max-width: 760px)').matches);
+  const sidebarRef = useRef(null);
+  const sidebarToggleRef = useRef(null);
+  const canAccessAdmin = ['administrator', 'source_manager'].includes(user?.role);
   const closeNavigationMenus = useCallback(() => {
-    setMobileOpenKey(null);
-    setMoreOpen(false);
+    setMobileOpen(false);
+    if (isMobileNavigation) sidebarToggleRef.current?.focus();
+  }, [isMobileNavigation]);
+  const closeNavigationAndRestoreFocus = useCallback(() => {
+    setMobileOpen(false);
+    sidebarToggleRef.current?.focus();
   }, []);
   const [dark, setDark] = useState(false);
   const [savedState, setSavedState] = useState({ userId: null, ids: [] });
@@ -937,12 +943,41 @@ export default function LivePlatform() {
   const [bookmarkError, setBookmarkError] = useState(null);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
-    const closeMoreOnOutsideClick = event => {
-      if (!moreMenuRef.current?.contains(event.target)) setMoreOpen(false);
+    const mediaQuery = window.matchMedia('(max-width: 760px)');
+    const updateNavigationMode = () => {
+      setIsMobileNavigation(mediaQuery.matches);
+      if (!mediaQuery.matches) setMobileOpen(false);
     };
-    document.addEventListener('pointerdown', closeMoreOnOutsideClick);
-    return () => document.removeEventListener('pointerdown', closeMoreOnOutsideClick);
+    mediaQuery.addEventListener('change', updateNavigationMode);
+    return () => mediaQuery.removeEventListener('change', updateNavigationMode);
   }, []);
+  useEffect(() => {
+    if (!isMobileNavigation || !mobileOpen) return;
+    const closeButton = sidebarRef.current?.querySelector('.platform-sidebar-close');
+    closeButton?.focus();
+    const handleKeyDown = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMobileOpen(false);
+        sidebarToggleRef.current?.focus();
+        return;
+      }
+      if (event.key !== 'Tab' || !sidebarRef.current) return;
+      const focusable = [...sidebarRef.current.querySelectorAll('a[href], button:not([disabled])')];
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileNavigation, mobileOpen]);
   useEffect(() => {
     if (!user) return;
     const controller = new AbortController();
@@ -963,44 +998,91 @@ export default function LivePlatform() {
     } catch (error) { setBookmarkError(error.message); }
     finally { setSaving(false); }
   }
-  useEffect(() => { window.scrollTo({ top: 0 }); document.getElementById('platform-content')?.focus(); }, [location.pathname]);
-  return <div className={`platform ${dark ? 'platform-dark' : ''}`}><a className="platform-skip" href="#platform-content">Skip to content</a>
-    <header className="platform-header"><Link className="platform-brand" to="/"><BrainCircuit size={26} />Hackathon <strong>Radar</strong></Link>
-      <button className="platform-menu" aria-expanded={mobileOpen} aria-controls="platform-navigation" onClick={() => setMobileOpenKey(mobileOpen ? null : location.key)}>Menu</button>
-      <nav
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+    document.getElementById('platform-content')?.focus();
+  }, [location.pathname]);
+  return <div className={`platform ${dark ? 'platform-dark' : ''}`}>
+    <a className="platform-skip" href="#platform-content">Skip to content</a>
+    {isMobileNavigation && mobileOpen && <div aria-hidden="true" className="platform-sidebar-overlay" onClick={closeNavigationAndRestoreFocus} />}
+    <div className={`platform-layout ${sidebarCollapsed ? 'platform-sidebar-collapsed' : ''} ${!isMobileNavigation && !sidebarCollapsed ? 'platform-sidebar-expanded' : ''} ${mobileOpen ? 'platform-mobile-navigation-open' : ''}`}>
+      <aside
+        ref={sidebarRef}
         id="platform-navigation"
-        className={`platform-navigation ${mobileOpen ? 'open' : ''}`}
-        aria-label="Main navigation"
+        className={`platform-sidebar ${!isMobileNavigation && !sidebarCollapsed ? 'platform-sidebar-expanded' : ''}`}
+        aria-label="Platform navigation"
+        role={isMobileNavigation && mobileOpen ? 'dialog' : undefined}
+        aria-modal={isMobileNavigation && mobileOpen ? 'true' : undefined}
       >
-        <div className="platform-primary-links">
-          <NavLink to="/explore" onClick={closeNavigationMenus}>Explore</NavLink>
-          <NavLink to="/universities" onClick={closeNavigationMenus}>Universities</NavLink>
-          <NavLink to="/investors" onClick={closeNavigationMenus}>Investors</NavLink>
-          <NavLink to="/investors/live" onClick={closeNavigationMenus}>Live</NavLink>
-          <NavLink to="/jobs" onClick={closeNavigationMenus}>Jobs</NavLink>
-          <NavLink to="/internships" onClick={closeNavigationMenus}>Internships</NavLink>
+        <div className="platform-sidebar-heading">
+          <Link className="platform-brand" to="/" aria-label="Hackathon Radar home" onClick={closeNavigationMenus}>
+            <BrainCircuit size={26} aria-hidden="true" />
+            <span className="platform-sidebar-label">Hackathon <strong>Radar</strong></span>
+          </Link>
+          <button className="platform-sidebar-close" type="button" aria-label="Close navigation" onClick={closeNavigationAndRestoreFocus}>
+            <X size={20} aria-hidden="true" />
+          </button>
         </div>
-        <details
-          ref={moreMenuRef}
-          className="platform-more"
-          open={mobileOpen || moreOpen}
-          onToggle={event => {
-            if (!mobileOpen) setMoreOpen(event.currentTarget.open);
-          }}
-        >
-          <summary aria-label="More navigation links">More</summary>
-          <div className="platform-more-menu">
-            <NavLink to="/analytics" onClick={closeNavigationMenus}>Analytics</NavLink>
-            <NavLink to="/saved" onClick={closeNavigationMenus}>Saved Events</NavLink>
-            <NavLink to="/predictions" onClick={closeNavigationMenus}>Predictions</NavLink>
-            <NavLink to="/notifications" onClick={closeNavigationMenus}>Preferences</NavLink>
-            <NavLink to="/admin" onClick={closeNavigationMenus}>Admin</NavLink>
+        <nav className="platform-sidebar-links" aria-label="Main navigation">
+          <NavLink to="/explore" title="Explore" onClick={closeNavigationMenus} className={({ isActive }) => isActive || location.pathname === '/' ? 'active' : undefined} aria-current={location.pathname === '/' ? 'page' : undefined}>
+            <Compass size={19} aria-hidden="true" /><span className="platform-sidebar-label">Explore</span>
+          </NavLink>
+          <NavLink to="/universities" title="Universities" onClick={closeNavigationMenus}>
+            <GraduationCap size={19} aria-hidden="true" /><span className="platform-sidebar-label">Universities</span>
+          </NavLink>
+          <NavLink to="/jobs" title="Jobs" onClick={closeNavigationMenus}>
+            <BriefcaseBusiness size={19} aria-hidden="true" /><span className="platform-sidebar-label">Jobs</span>
+          </NavLink>
+          <NavLink to="/internships" title="Internships" onClick={closeNavigationMenus}>
+            <CalendarCheck size={19} aria-hidden="true" /><span className="platform-sidebar-label">Internships</span>
+          </NavLink>
+          <NavLink to="/investors" title="Investors" onClick={closeNavigationMenus} className={({ isActive }) => isActive && !location.pathname.startsWith('/investors/live') ? 'active' : undefined}>
+            <HandCoins size={19} aria-hidden="true" /><span className="platform-sidebar-label">Investors</span>
+          </NavLink>
+          <NavLink to="/investors/live" title="Live investors" onClick={closeNavigationMenus}>
+            <ChartNoAxesCombined size={19} aria-hidden="true" /><span className="platform-sidebar-label">Live Investors</span>
+          </NavLink>
+          <NavLink to="/saved" title="Saved Events" onClick={closeNavigationMenus}>
+            <Bookmark size={19} aria-hidden="true" /><span className="platform-sidebar-label">Saved Events</span>
+          </NavLink>
+          <NavLink to="/predictions" title="Predictions" onClick={closeNavigationMenus}>
+            <BrainCircuit size={19} aria-hidden="true" /><span className="platform-sidebar-label">Predictions</span>
+          </NavLink>
+          <NavLink to="/notifications" title="Preferences" onClick={closeNavigationMenus}>
+            <Settings2 size={19} aria-hidden="true" /><span className="platform-sidebar-label">Preferences</span>
+          </NavLink>
+          <NavLink to="/analytics" title="Analytics" onClick={closeNavigationMenus}>
+            <ChartNoAxesCombined size={19} aria-hidden="true" /><span className="platform-sidebar-label">Analytics</span>
+          </NavLink>
+          {canAccessAdmin && <NavLink to="/admin" title="Admin" onClick={closeNavigationMenus}>
+            <Shield size={19} aria-hidden="true" /><span className="platform-sidebar-label">Admin</span>
+          </NavLink>}
+        </nav>
+      </aside>
+      <div className="platform-workspace">
+        <header className="platform-header">
+          <div className="platform-header-tools">
+            <button
+              ref={sidebarToggleRef}
+              className="platform-sidebar-toggle"
+              type="button"
+              aria-label={isMobileNavigation ? (mobileOpen ? 'Close navigation' : 'Open navigation') : (sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar')}
+              aria-expanded={isMobileNavigation ? mobileOpen : !sidebarCollapsed}
+              aria-controls="platform-navigation"
+              onClick={() => isMobileNavigation ? setMobileOpen(open => !open) : setSidebarCollapsed(collapsed => !collapsed)}
+            >
+              {isMobileNavigation
+                ? (mobileOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />)
+                : (sidebarCollapsed ? <PanelLeftOpen size={20} aria-hidden="true" /> : <PanelLeftClose size={20} aria-hidden="true" />)}
+            </button>
+            <GlobalSearch />
           </div>
-        </details>
-      </nav>
-      <GlobalSearch />
-      <div className="platform-session"><button className="platform-theme-toggle" aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>{user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}</div>
-    </header><main id="platform-content" tabIndex={-1}><div className="platform-container">{authError && <p role="alert">{authError}</p>}{bookmarkError && <p role="alert">{bookmarkError}</p>}
+          <div className="platform-session">
+            <button className="platform-theme-toggle" aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+            {user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}
+          </div>
+        </header>
+        <main id="platform-content" tabIndex={-1}><div className="platform-container">{authError && <p role="alert">{authError}</p>}{bookmarkError && <p role="alert">{bookmarkError}</p>}
       <Routes>
         <Route path="/" element={<Explore saved={saved} toggle={toggle} />} />
         <Route path="/home" element={<Navigate replace to="/" />} />
@@ -1024,5 +1106,9 @@ export default function LivePlatform() {
         <Route path="/predictions" element={<Predictions />} />
         <Route path="*" element={<section><h1>Page not found</h1><Link to="/">Return to events</Link></section>} />
       </Routes>
-    </div></main><footer className="platform-footer">Hackathon Radar · Backend catalog and saved events.</footer></div>;
+        </div></main>
+        <footer className="platform-footer">Hackathon Radar · Backend catalog and saved events.</footer>
+      </div>
+    </div>
+  </div>;
 }

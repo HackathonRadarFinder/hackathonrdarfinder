@@ -34,10 +34,10 @@ try {
     assert.deepEqual(failures, [], `Accessibility failures: ${label}`);
   }
   async function navigate(name) {
-    const menu = page.getByRole('button', { name: 'Menu', exact: true });
+    const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
     if (await menu.isVisible() && await menu.getAttribute('aria-expanded') === 'false') await menu.click();
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name, exact: true }).click();
-    if (await menu.isVisible()) await page.locator('.platform-menu[aria-expanded="false"]').waitFor();
+    if (await menu.isVisible()) await page.locator('.platform-sidebar-toggle[aria-expanded="false"]').waitFor();
     await page.waitForLoadState('networkidle');
   }
   async function theme(name, dark) {
@@ -166,7 +166,7 @@ try {
   await read.first().click();
   await page.getByText('Read', { exact: true }).first().waitFor();
   passed('Email controls absent; persistent in-app notification read state');
-  await navigate('Admin');
+  await page.goto(`${base}/admin`);
   await page.getByRole('alert').waitFor();
   assert.equal(await page.getByRole('table').count(), 0, 'Ordinary account must never see admin data');
   passed('Ordinary account admin denial');
@@ -193,14 +193,14 @@ try {
   passed('Saved events and in-app notifications persist across login sessions');
   await page.setViewportSize({ width: 320, height: 900 });
   await navigate('Explore');
-  assert.equal(await page.getByRole('button', { name: 'Menu', exact: true }).getAttribute('aria-expanded'), 'false');
-  await page.getByRole('button', { name: 'Menu', exact: true }).focus();
+  assert.equal(await page.getByRole('button', { name: 'Open navigation', exact: true }).getAttribute('aria-expanded'), 'false');
+  await page.getByRole('button', { name: 'Open navigation', exact: true }).focus();
   await page.keyboard.press('Enter');
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Predictions', exact: true }).focus();
   await page.keyboard.press('Enter');
   await page.getByRole('heading', { name: 'Predictions', exact: true }).waitFor();
-  await page.locator('.platform-menu[aria-expanded="false"]').waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Menu', exact: true }).getAttribute('aria-expanded'), 'false');
+  await page.locator('.platform-sidebar-toggle[aria-expanded="false"]').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Open navigation', exact: true }).getAttribute('aria-expanded'), 'false');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'platform-content');
   await accessible('Authenticated mobile predictions and keyboard navigation');
   passed('Mobile menu keyboard activation, route closure and content focus');
