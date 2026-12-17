@@ -152,3 +152,46 @@ def test_policy_changed_during_collection_discards_batch(db):
         return collect_source(policy)
     assert run_source(db, 'curated-mvp', NOW, collector=collect)['status'] == 'failed'
     assert count(db, Hackathon) == count(db, DiscoveryLock) == 0
+def test_ingestion_stats_endpoint(db):
+    from app.models.core import User, Role
+    from app.core.security import create_access_token
+
+    user = User(
+        name='Stats administrator',
+        email='stats-admin@example.com',
+        password_hash='test'
+    )
+
+    user.roles.append(Role(name='administrator'))
+    db.add(user)
+    db.commit()
+
+    headers = {
+        'Authorization': 'Bearer ' + create_access_token(
+            subject=str(user.id),
+            role='administrator'
+        )
+    }
+
+    app.dependency_overrides[get_db] = lambda: db
+
+    try:
+        with TestClient(app) as client:
+            response = client.get(
+                '/api/v1/admin/ingestion/stats',
+                headers=headers
+            )
+
+        assert response.status_code == 200
+
+        data = response.json()
+
+        assert data['total_sources'] == 1
+        assert data['active_sources'] == 1
+        assert data['total_runs'] == 0
+        assert data['total_evidence'] == 0
+        assert data['recent_runs'] == []
+        assert 'run_status_counts' in data
+
+    finally:
+        app.dependency_overrides.clear()

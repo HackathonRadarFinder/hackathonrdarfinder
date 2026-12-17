@@ -93,7 +93,7 @@ def institution_page(db, filters, page, page_size, *, private=False):
         institution_ids = [row.id for row in rows]
         data_by_id = {item['id']: item for item in data}
         linked = db.execute(
-            select(Hackathon, Hackathon.institution_id).join(
+            select(Hackathon.id, Hackathon.title, Hackathon.institution_id).join(
                 Announcement,
                 (Announcement.hackathon_id == Hackathon.id) &
                 (Announcement.institution_id == Hackathon.institution_id)
@@ -106,8 +106,8 @@ def institution_page(db, filters, page, page_size, *, private=False):
             ).distinct()
         ).all()
 
-        for hackathon, institution_id in linked:
-            data_by_id[institution_id]['hackathons'].append({'id': hackathon.id, 'title': hackathon.title})
+        for hackathon_id, hackathon_title, institution_id in linked:
+            data_by_id[institution_id]['hackathons'].append({'id': hackathon_id, 'title': hackathon_title})
         if private:
             for item, row in zip(data, rows):
                 item['permission_status'] = row.permission_status

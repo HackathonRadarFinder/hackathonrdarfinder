@@ -61,3 +61,8 @@ api_router.include_router(institutions.v1_ingestion_router, prefix="/admin/inges
 api_router.include_router(_optional_v1_router("jobs"), prefix="/jobs", tags=["Jobs"])
 api_router.include_router(_optional_v1_router("internships"), prefix="/internships", tags=["Internships"])
 api_router.include_router(_optional_v1_router("search"), prefix="/search", tags=["Search"])
+api_router.include_router(
+    _optional_v1_router("issue_reports"),
+    prefix="/issue-reports",
+    tags=["Issue Reports"],
+)
