@@ -11,10 +11,18 @@ from app.core.database import Base, get_db
 from app.main import app
 from app.models.hackathon import Hackathon
 from app.models.institution import Institution
+from app.services import analytics_service
 
 
 def naive_now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+@pytest.fixture(autouse=True)
+def fresh_schema_cache():
+    analytics_service.clear_schema_cache()
+    yield
+    analytics_service.clear_schema_cache()
 
 
 @pytest.fixture
@@ -180,3 +188,41 @@ def test_real_v41_tables_feed_the_summary(client, session):
     fresh = body["freshness"]
     assert fresh["ingest_runs_status"] == "available"
     assert list(fresh["last_successful_ingest_by_area"]) == ["hackathons"]
+
+
+def test_schema_reflection_is_cached_across_requests(client, monkeypatch):
+    calls = []
+    real_inspect = analytics_service.inspect
+    monkeypatch.setattr(analytics_service, "inspect", lambda bind: calls.append(1) or real_inspect(bind))
+    client.get("/analytics")
+    first_request_calls = len(calls)
+    assert 1 <= first_request_calls <= 3  # hackathons, jobs, ingest_runs: once each
+    for _ in range(5):
+        assert client.get("/analytics").status_code == 200
+    assert len(calls) == first_request_calls  # no reflection on later requests
+
+
+def test_missing_table_is_rechecked_after_short_ttl(client, session, legacy, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(analytics_service.time, "monotonic", lambda: clock[0])
+    assert client.get("/analytics").json()["active_jobs_14d"]["status"] == "unavailable"
+    session.execute(text("CREATE TABLE jobs (id INTEGER PRIMARY KEY, first_published_at DATETIME)"))
+    session.commit()
+    assert client.get("/analytics").json()["active_jobs_14d"]["status"] == "unavailable"  # still cached
+    clock[0] += analytics_service.MISSING_TABLE_TTL_SECONDS + 1
+    assert client.get("/analytics").json()["active_jobs_14d"]["status"] == "available"
+
+
+def test_steady_state_request_uses_few_sql_statements(client, session):
+    from sqlalchemy import event
+    client.get("/analytics")  # warm the schema cache
+    statements = []
+    engine = session.get_bind()
+    listener = lambda conn, cur, statement, params, ctx, many: statements.append(statement)
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        client.get("/analytics")
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+    # 1 hackathon aggregate + live + category + colleges + jobs + ingest_runs
+    assert len(statements) <= 8, statements
