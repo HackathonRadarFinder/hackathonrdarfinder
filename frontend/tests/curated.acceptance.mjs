@@ -92,7 +92,7 @@ try {
   await page.getByRole('button', { name: 'Mark as read', exact: true }).first().click();
   await page.getByText('Read', { exact: true }).first().waitFor();
   passed('Explicit consent and stored notices work without claiming email delivery');
-  await navigate('Admin');
+  await page.goto(`${base}/admin`);
   await page.getByRole('alert').first().waitFor();
   assert.equal(await page.getByRole('table').count(), 0);
   assert.equal((await fetch(`${base}/api/admin/stats`)).status, 401);
