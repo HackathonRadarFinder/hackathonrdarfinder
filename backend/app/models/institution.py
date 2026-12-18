@@ -43,7 +43,7 @@ class Announcement(Base):
     hackathon_id = Column(Integer, ForeignKey('hackathons.id'))
 
 
-# Match the PostgreSQL expression indexes declared by the directory migration.
+# Keep PostgreSQL-only directory and search indexes visible to Alembic metadata.
 Index(
     "ix_institutions_country_state_district_category",
     func.lower(Institution.country),
@@ -55,4 +55,43 @@ Index(
     "ix_institutions_state_district",
     func.lower(Institution.state),
     func.lower(Institution.district),
+)
+Index(
+    "ix_institutions_name_id",
+    Institution.name,
+    Institution.id,
+)
+Index(
+    "ix_institutions_lower_university",
+    func.lower(Institution.university),
+)
+Index(
+    "ix_institutions_name_trgm",
+    Institution.name,
+    postgresql_using="gin",
+    postgresql_ops={"name": "gin_trgm_ops"},
+)
+Index(
+    "ix_institutions_university_trgm",
+    Institution.university,
+    postgresql_using="gin",
+    postgresql_ops={"university": "gin_trgm_ops"},
+)
+Index(
+    "ix_institutions_city_trgm",
+    Institution.city,
+    postgresql_using="gin",
+    postgresql_ops={"city": "gin_trgm_ops"},
+)
+Index(
+    "ix_institutions_state_trgm",
+    Institution.state,
+    postgresql_using="gin",
+    postgresql_ops={"state": "gin_trgm_ops"},
+)
+Index(
+    "ix_institutions_district_trgm",
+    Institution.district,
+    postgresql_using="gin",
+    postgresql_ops={"district": "gin_trgm_ops"},
 )
