@@ -1,4 +1,4 @@
-from typing import Annotated
+﻿from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -62,3 +62,4 @@ def delete_event(event_id: DatabaseId, db: Session = Depends(get_db)):
 
 
 router.include_router(v1_router)
+
