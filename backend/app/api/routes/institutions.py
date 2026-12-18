@@ -1,7 +1,9 @@
-"""Bounded directory/coverage reads and audited review/import operations."""
+﻿"""Bounded directory/coverage reads and audited review/import operations."""
 from datetime import datetime
 from typing import Annotated, Literal
 import json
+import threading
+import time
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -24,6 +26,18 @@ v1_colleges_router = APIRouter()
 v1_ingestion_router = APIRouter()
 router = APIRouter(tags=['Institution discovery'])
 
+_CACHE_TTL_SECONDS = 600
+_cache_lock = threading.Lock()
+_facets_cache: dict[str, tuple[float, dict]] = {}
+_total_count_cache: tuple[float, int] | None = None
+
+
+def clear_institution_cache() -> None:
+    global _total_count_cache
+    with _cache_lock:
+        _facets_cache.clear()
+        _total_count_cache = None
+
 
 @v1_colleges_router.get('/coverage')
 def public_event_coverage(db: Session = Depends(get_db)):
@@ -35,6 +49,13 @@ def public_event_coverage(db: Session = Depends(get_db)):
 def institution_facets(state: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
                        db: Session = Depends(get_db)):
     """Public, bounded filter choices from the same published rows as /colleges."""
+    cache_key = (state or '').strip().lower()
+    now = time.monotonic()
+    with _cache_lock:
+        cached = _facets_cache.get(cache_key)
+        if cached and cached[0] > now:
+            return cached[1]
+
     filters = list(public_institution_filters())
     with database_operation(db):
         states = db.scalars(select(Institution.state).where(*filters)
@@ -45,7 +66,11 @@ def institution_facets(state: Annotated[str | None, Query(min_length=1, max_leng
                 *filters, func.lower(Institution.state) == state.lower(),
                 Institution.district.is_not(None), Institution.district != ''
             ).distinct().order_by(Institution.district)).all()
-        return {'states': states, 'districts': districts}
+        payload = {'states': states, 'districts': districts}
+
+    with _cache_lock:
+        _facets_cache[cache_key] = (now + _CACHE_TTL_SECONDS, payload)
+    return payload
 
 
 @v1_colleges_router.get('')
@@ -60,26 +85,35 @@ def institutions(q: Annotated[str | None, Query(min_length=1, max_length=255)] =
                  page_size: Annotated[int, Query(ge=1, le=100)] = 100,
                  db: Session = Depends(get_db)):
     filters = list(public_institution_filters())
+    has_extra_filter = False
 
     if state:
         filters.append(func.lower(Institution.state) == state.lower())
+        has_extra_filter = True
     if district:
         filters.append(func.lower(Institution.district) == district.lower())
+        has_extra_filter = True
     if university:
         filters.append(func.lower(Institution.university) == university.lower())
+        has_extra_filter = True
     if institution_type:
         filters.append(func.lower(Institution.category) == institution_type.lower())
+        has_extra_filter = True
     if country:
         filters.append(func.lower(Institution.country) == country.lower())
+        has_extra_filter = True
     if external_id:
         filters.append(Institution.external_id == external_id)
+        has_extra_filter = True
     if q:
         filters.append(Institution.name.icontains(q, autoescape=True))
+        has_extra_filter = True
 
-    return institution_page(db, filters, page, page_size)
+    return institution_page(db, filters, page, page_size, cache_total=not has_extra_filter)
 
 
-def institution_page(db, filters, page, page_size, *, private=False):
+def institution_page(db, filters, page, page_size, *, private=False, cache_total=False):
+    global _total_count_cache
     with database_operation(db):
         rows = db.scalars(select(Institution).where(*filters).order_by(Institution.name, Institution.id)
             .offset((page - 1) * page_size).limit(page_size)).all()
@@ -112,8 +146,21 @@ def institution_page(db, filters, page, page_size, *, private=False):
             for item, row in zip(data, rows):
                 item['permission_status'] = row.permission_status
                 item['provenance'] = row.provenance
-        return dict(data=data,
-            total=db.scalar(select(func.count()).select_from(Institution).where(*filters)), page=page, page_size=page_size)
+
+        total = None
+        if cache_total and not private:
+            now = time.monotonic()
+            with _cache_lock:
+                if _total_count_cache and _total_count_cache[0] > now:
+                    total = _total_count_cache[1]
+            if total is None:
+                total = db.scalar(select(func.count()).select_from(Institution).where(*filters))
+                with _cache_lock:
+                    _total_count_cache = (now + _CACHE_TTL_SECONDS, total)
+        else:
+            total = db.scalar(select(func.count()).select_from(Institution).where(*filters))
+
+        return dict(data=data, total=total, page=page, page_size=page_size)
 
 
 @v1_ingestion_router.get('/institutions', dependencies=[Depends(require_admin)])
@@ -141,6 +188,7 @@ def directory_import(body: DirectoryImport, actor=Depends(require_source_manager
         db.add(AuditLog(user_id=uuid.UUID(actor.sub), action='institution_directory_imported', entity_type='directory',
             details=json.dumps(dict(provider=body.provider, source_url=body.source_url, counts=result))))
         db.commit()
+        clear_institution_cache()
         return result
 
 
