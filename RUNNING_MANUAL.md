@@ -50,3 +50,83 @@ npm run build
 Only on a fresh checkout with no dependencies use npm ci. It replaces
 node_modules; do not run it over another developer's active dependency work.
 See docs/operations/OPS-001-INTEGRATION-REVIEW.md for validation limits.
+
+
+## Discovery Worker and Migration Rollback — v4.1
+
+### 1. Discovery Worker
+
+Worker location: `backend/workers/discovery.py`
+
+The worker is disabled by default. Set `DISCOVERY_ENABLED=true` before running it.
+
+Run from the backend directory using the existing virtual environment.
+
+**One-time execution:**
+
+```powershell
+$env:DISCOVERY_ENABLED = "true"
+.\.venv\Scripts\python.exe -B -m workers.discovery --batch-size 10
+```
+
+**Continuous execution:**
+
+```powershell
+.\.venv\Scripts\python.exe -B -m workers.discovery --watch --poll-seconds 30 --batch-size 10
+```
+
+Press Ctrl+C to stop continuous execution.
+
+Worker options:
+- `--batch-size`: 1–100, default 10.
+- `--poll-seconds`: 5–60, default 30.
+- `--watch`: Enables continuous polling.
+- `--allow-live`: Requests live collection, subject to recorded source permission and robots approval.
+
+Collection concurrency remains bounded at one.
+
+Live collection must not be enabled without documented source permission and approval.
+
+### 2. Discovery Migration
+
+- Migration revision: `d9e0f1a2b3c4`
+- Previous revision: `c8d9e0f1a2b3`
+
+The migration creates five tables:
+- `discovery_sources`
+- `discovery_runs`
+- `discovery_lock`
+- `discovery_events`
+- `discovery_evidence`
+
+It also adds `snapshot` and `changes` JSON columns to `event_versions`.
+
+### 3. Migration Rollback
+
+Before rollback:
+
+1. Stop all discovery workers.
+2. Confirm no discovery process is active.
+3. Create and verify a database backup.
+4. Check the current Alembic revision.
+5. Obtain database owner approval.
+
+If the current revision is `d9e0f1a2b3c4`, the rollback target is its parent revision:
+
+```powershell
+python -m alembic downgrade c8d9e0f1a2b3
+```
+
+**Warning:** This downgrade deletes all five discovery tables and both added columns. Discovery policies, run history, evidence, event identity records and stored snapshots in those structures will be lost unless separately preserved.
+
+Do not downgrade earlier migrations as part of this procedure.
+
+After rollback, verify the Alembic revision and application health. Never delete the PostgreSQL data volume to reverse a migration.
+
+### 4. Worker Monitoring
+
+The worker prints JSON execution results and updates a heartbeat file.
+
+The default heartbeat location is the system temporary directory. The location can be changed using `COLLECTOR_HEARTBEAT`.
+
+If a worker fails, inspect its status and error code before restarting it. Do not assume a successful worker execution means all discovered records have been verified.
