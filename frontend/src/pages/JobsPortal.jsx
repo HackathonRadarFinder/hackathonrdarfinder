@@ -1,7 +1,8 @@
-﻿import { useEffect, useState } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BriefcaseBusiness } from 'lucide-react';
 import { api, safeEventUrl } from '../services/apiClient';
+import ReportIssueModal from '../components/ReportIssueModal';
 import './jobs-portal.css';
 
 const EMPTY_FILTERS = {
@@ -26,6 +27,8 @@ export default function JobsPortal({ type = 'jobs' }) {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+    const [reporting, setReporting] = useState(null);
+  const closeReport = useCallback(() => setReporting(null), []);
 
   const filters = filterState.query === query
     ? filterState.values
@@ -243,7 +246,7 @@ export default function JobsPortal({ type = 'jobs' }) {
                       </div>
                     )}
 
-                    {applyHref && (
+                  {applyHref && (
                       <a
                         className="job-apply-link"
                         href={applyHref}
@@ -253,6 +256,7 @@ export default function JobsPortal({ type = 'jobs' }) {
                         Apply →
                       </a>
                     )}
+                 <button type="button" style={{ marginLeft: '0.75rem', marginTop: '0.5rem', fontSize: '0.8rem', padding: '0.2rem 0.5rem' }} onClick={() => setReporting(job)}>Report an issue</button>                     
                   </article>
                 );
               })}
@@ -260,6 +264,7 @@ export default function JobsPortal({ type = 'jobs' }) {
           )}
         </div>
       </div>
+    <ReportIssueModal open={!!reporting} onClose={closeReport} listingType="job" listingId={reporting?.id} listingName={reporting?.title} />
     </section>
   );
 }
