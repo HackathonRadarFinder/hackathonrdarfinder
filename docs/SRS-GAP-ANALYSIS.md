@@ -126,3 +126,72 @@ These section locators cover the measurable and normative requirements outside t
 | SRS §19 disaster recovery and continuity | not stated | partial | infrastructure backup; rollback safeguards; incident-response.md; prior disposable restore | OPS backup/rollback tests; prior handover evidence | Daily encrypted DB backups, versioned objects/config/model export, quarterly isolated restore, RPO24h/RTO4h measured, queued notification outage, recovery sequence/comms | Encrypted remote storage; queue/model registry; quarterly exercise | P1 production gate | Collector outage leaves browsing available; recover identity/DB then API/search, collection, prediction, notifications, analytics; status updates identify affected functions/time/mitigation/recovery. |
 | SRS §20 roadmap + §21 OD-01–OD-06 | not stated | unverified | This matrix; fail-closed collection/public model serving | No stakeholder decision/sign-off tests | Approved source domains/methods, geographic/language coverage, post-benchmark alert threshold, provider/domain, legal retention, institutional workspace scope | Product/legal/security/platform/data-science owners | P1 unblock foundational decisions; P2 approved Should deferrals | Record owners/decisions before dependent rollout. Roadmap is planning guidance; 5–10 sources cannot be claimed from unapproved examples. |
 | SRS §22 + Appendix E final acceptance | not stated | partial | docs/SRS-GAP-ANALYSIS.md; backend audit; verification ledger | 49 named requirements mapped; section requirements traced below | Frozen dictionary/benchmark, model card/calibration approval, security/privacy review, operational dashboards/runbooks, all Must acceptance and release sign-off | Product, QA and data-science approval | P1 release gate | Trace every requirement to evidence; source/policy approval, model/security/privacy/backup/prediction UI gates and actual release sign-off. No approval or full completion inferred. |
+## v4.1 Addendum — Data Provenance, Discovery and Privacy Audit
+
+**Scope:** Discovery worker, discovery migration, source evidence, event snapshots and truthful data presentation.
+
+**Evidence reviewed:**
+- `backend/workers/discovery.py`
+- `backend/workers/README.md`
+- Alembic migration `d9e0f1a2b3c4`
+- Parent migration `c8d9e0f1a2b3`
+
+### 1. Discovery worker verification
+
+| Check | Finding | Status |
+|---|---|---|
+| Explicit opt-in | Worker performs no discovery work unless `DISCOVERY_ENABLED=true`. | Complete in reviewed code |
+| Live collection permission | `--allow-live` still requires recorded source permission and robots approval. | Complete in reviewed code |
+| Bounded execution | Batch size is limited to 1–100 sources per pass; collection concurrency remains one. | Complete in reviewed code |
+| Watch mode | Polling interval is restricted to 5–60 seconds. | Complete in reviewed code |
+| Run recovery | Worker attempts abandoned PostgreSQL run recovery before selecting due sources. | Present; operational recovery not independently verified |
+| Failure reporting | Exceptions return a generic `database_or_worker_unavailable` error code. | Present in reviewed code |
+
+These code-level findings do not prove that live collection is approved, enabled or operating in production.
+
+### 2. Data provenance and migration verification
+
+Migration `d9e0f1a2b3c4` adds:
+- `discovery_sources` for source discovery configuration and scheduling.
+- `discovery_runs` for execution history and status.
+- `discovery_lock` for run locking.
+- `discovery_events` for source-specific event identity.
+- `discovery_evidence` for observed time, checksum, document URL, adapter version and stored snapshot.
+- `snapshot` and `changes` columns on `event_versions`.
+
+**Finding:** The migration provides a foundation for discovery evidence and event snapshots. It does not, by itself, prove that every displayed hackathon, job or investor record has a valid source URL, observation timestamp and field-level evidence.
+
+### 3. Source URL, timestamp and unknown-value audit
+
+| Record type | Verification finding | Status |
+|---|---|---|
+| Hackathons | Discovery evidence schema stores document URL and observed timestamp. Verify actual displayed records and their evidence before claiming full coverage. | Partial |
+| Jobs | No evidence reviewed here establishes complete source URL and timestamp coverage. | Unverified |
+| Investors | No evidence reviewed here establishes complete source URL and timestamp coverage. | Unverified |
+| Unknown values | Do not invent missing contacts, funding amounts, dates or other facts. Display `unknown` or an equivalent explicit unavailable value where data is missing. | Required verification |
+
+### 4. Privacy and compliance
+
+- The worker is disabled unless explicitly enabled.
+- Live collection still requires source permission and robots approval.
+- No evidence reviewed here establishes complete privacy, retention, deletion or access-control acceptance for all discovery records.
+- Source data must not be treated as permission to collect personal or restricted information.
+- Production privacy and retention compliance remains subject to separate review.
+
+**Overall finding:** The reviewed code provides an opt-in discovery mechanism and a database foundation for source evidence and event snapshots. Full provenance coverage across hackathons, jobs and investors, unknown-value presentation, and end-to-end privacy compliance remain to be verified.
+
+### 5. Rollback and data-loss warning
+
+The downgrade for `d9e0f1a2b3c4` removes all five discovery tables and both added `event_versions` columns. This deletes discovery policies, run history, evidence, event identity records and stored snapshots in those structures.
+
+Before any rollback:
+1. Stop all discovery workers.
+2. Confirm no discovery process is active.
+3. Create and verify a database backup.
+4. Confirm the current Alembic revision.
+5. Obtain database-owner approval.
+6. Use only the reviewed downgrade target.
+
+Never use database volume deletion as a migration rollback method.
+
+**Verification limitation:** This addendum records the code and migration reviewed. It does not claim that production data, live collection, database migration execution, privacy controls or all displayed records have been independently tested.
