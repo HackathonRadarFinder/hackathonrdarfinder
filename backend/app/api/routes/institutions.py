@@ -5,6 +5,7 @@ import json
 import threading
 import time
 import uuid
+import weakref
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
@@ -28,15 +29,19 @@ router = APIRouter(tags=['Institution discovery'])
 
 _CACHE_TTL_SECONDS = 600
 _cache_lock = threading.Lock()
-_facets_cache: dict[str, tuple[float, dict]] = {}
-_total_count_cache: tuple[float, int] | None = None
+_facets_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+_total_count_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+
+
+def _cache_engine(db: Session):
+    bind = db.get_bind()
+    return getattr(bind, 'engine', bind)
 
 
 def clear_institution_cache() -> None:
-    global _total_count_cache
     with _cache_lock:
         _facets_cache.clear()
-        _total_count_cache = None
+        _total_count_cache.clear()
 
 
 @v1_colleges_router.get('/coverage')
@@ -49,10 +54,11 @@ def public_event_coverage(db: Session = Depends(get_db)):
 def institution_facets(state: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
                        db: Session = Depends(get_db)):
     """Public, bounded filter choices from the same published rows as /colleges."""
+    engine = _cache_engine(db)
     cache_key = (state or '').strip().lower()
     now = time.monotonic()
     with _cache_lock:
-        cached = _facets_cache.get(cache_key)
+        cached = _facets_cache.get(engine, {}).get(cache_key)
         if cached and cached[0] > now:
             return cached[1]
 
@@ -69,7 +75,7 @@ def institution_facets(state: Annotated[str | None, Query(min_length=1, max_leng
         payload = {'states': states, 'districts': districts}
 
     with _cache_lock:
-        _facets_cache[cache_key] = (now + _CACHE_TTL_SECONDS, payload)
+        _facets_cache.setdefault(engine, {})[cache_key] = (now + _CACHE_TTL_SECONDS, payload)
     return payload
 
 
@@ -113,7 +119,8 @@ def institutions(q: Annotated[str | None, Query(min_length=1, max_length=255)] =
 
 
 def institution_page(db, filters, page, page_size, *, private=False, cache_total=False):
-    global _total_count_cache
+    engine = _cache_engine(db)
+    use_cache = cache_total and not private and engine.dialect.name == 'postgresql'
     with database_operation(db):
         rows = db.scalars(select(Institution).where(*filters).order_by(Institution.name, Institution.id)
             .offset((page - 1) * page_size).limit(page_size)).all()
@@ -148,15 +155,16 @@ def institution_page(db, filters, page, page_size, *, private=False, cache_total
                 item['provenance'] = row.provenance
 
         total = None
-        if cache_total and not private:
+        if use_cache:
             now = time.monotonic()
             with _cache_lock:
-                if _total_count_cache and _total_count_cache[0] > now:
-                    total = _total_count_cache[1]
+                cached = _total_count_cache.get(engine)
+                if cached and cached[0] > now:
+                    total = cached[1]
             if total is None:
                 total = db.scalar(select(func.count()).select_from(Institution).where(*filters))
                 with _cache_lock:
-                    _total_count_cache = (now + _CACHE_TTL_SECONDS, total)
+                    _total_count_cache[engine] = (now + _CACHE_TTL_SECONDS, total)
         else:
             total = db.scalar(select(func.count()).select_from(Institution).where(*filters))
 
