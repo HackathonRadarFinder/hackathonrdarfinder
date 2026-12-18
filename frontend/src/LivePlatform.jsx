@@ -9,6 +9,7 @@ import Register from './pages/auth/Register';
 import ForgotPassword from './pages/auth/ForgotPassword';
 import JobsPortal from './pages/JobsPortal';
 import { CompanyLogo } from './demo/CompanyLogo';
+import { userInitials } from './utils/userInitials';
 import './index.css';
 import './App.css';
 import './platform.css';
@@ -1079,7 +1080,7 @@ export default function LivePlatform() {
           </div>
           <div className="platform-session">
             <button className="platform-theme-toggle" aria-label={`Use ${dark ? 'light' : 'dark'} theme`} onClick={() => setDark(value => !value)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
-            {user ? <><span>{user.name}</span><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}
+            {user ? <><div className="platform-user-avatar" role="img" aria-label={typeof user.name === 'string' && user.name.trim() ? user.name.trim() : 'User'}>{userInitials(user.name)}</div><button disabled={isLoading} onClick={logout}>Sign out</button></> : <Link to="/login">Sign in</Link>}
           </div>
         </header>
         <main id="platform-content" tabIndex={-1}><div className="platform-container">{authError && <p role="alert">{authError}</p>}{bookmarkError && <p role="alert">{bookmarkError}</p>}
