@@ -9,6 +9,7 @@ const EMPTY_FILTERS = {
   location: '',
   remoteMode: '',
   skills: '',
+  experience: '',
   postedWithinDays: '',
   employer: '',
 };
@@ -84,6 +85,7 @@ export default function JobsPortal({ type = 'jobs' }) {
           .split(',')
           .map(value => value.trim())
           .filter(Boolean),
+        experience: filters.experience,
         postedWithinDays: filters.postedWithinDays,
         employer: filters.employer,
       }, signal);
@@ -220,6 +222,21 @@ export default function JobsPortal({ type = 'jobs' }) {
             />
             <small>Separate skills with commas.</small>
           </label>
+
+          <label>
+            Experience
+            <select
+              value={filters.experience}
+              onChange={event => updateFilter('experience', event.target.value)}
+            >
+              <option value="">All Experience Levels</option>
+              <option value="fresher">Fresher</option>
+              <option value="0-1">0–1 years</option>
+              <option value="1-3">1–3 years</option>
+              <option value="3-5">3–5 years</option>
+              <option value="5+">5+ years</option>
+            </select>
+         </label>
 
           <label>
             Posted date
