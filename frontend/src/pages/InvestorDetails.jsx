@@ -18,6 +18,8 @@ import {
   normalizeInvestor,
 } from '../utils/investorData';
 
+import ReportIssueModal from '../components/ReportIssueModal';
+
 const INVESTOR_TYPE_LABELS = Object.freeze({
   [INVESTOR_TYPES.INDIVIDUAL]: 'Individual Investor',
   [INVESTOR_TYPES.FIRM]: 'Investment Firm',
@@ -32,6 +34,9 @@ export default function InvestorDetails() {
   const { id } = useParams();
   const location = useLocation();
   const initialDemoMode = Boolean(location.state?.demoMode);
+
+    const [reportOpen, setReportOpen] = useState(false);
+  const closeReport = useCallback(() => setReportOpen(false), []);
 
   const [state, setState] = useState({
     loading: true,
@@ -181,6 +186,10 @@ export default function InvestorDetails() {
 
           <span className="platform-eyebrow">INVESTOR DETAILS</span>
           <h1>{activeInvestor.name || UNKNOWN_VALUE}</h1>
+
+           <button type="button" style={{ fontSize: '0.85rem', padding: '0.25rem 0.6rem' }} onClick={() => setReportOpen(true)}>Report an issue</button>
+          <ReportIssueModal open={reportOpen} onClose={closeReport} listingType="investor" listingId={activeInvestor.id} listingName={activeInvestor.name} />
+
           <p className="platform-description">
             {activeInvestor.description || UNKNOWN_VALUE}
           </p>
