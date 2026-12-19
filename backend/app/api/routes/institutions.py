@@ -115,12 +115,23 @@ def institutions(q: Annotated[str | None, Query(min_length=1, max_length=255)] =
         filters.append(Institution.name.icontains(q, autoescape=True))
         has_extra_filter = True
 
-    return institution_page(db, filters, page, page_size, cache_total=not has_extra_filter)
+    count_cache_key = (
+        (q or '').lower(),
+        (state or '').lower(),
+        (district or '').lower(),
+        (university or '').lower(),
+        (institution_type or '').lower(),
+        (country or '').lower(),
+        external_id or '',
+    )
+    return institution_page(
+        db, filters, page, page_size, count_cache_key=count_cache_key
+    )
 
 
-def institution_page(db, filters, page, page_size, *, private=False, cache_total=False):
+def institution_page(db, filters, page, page_size, *, private=False, count_cache_key=None):
     engine = _cache_engine(db)
-    use_cache = cache_total and not private and engine.dialect.name == 'postgresql'
+    use_cache = count_cache_key is not None and not private and engine.dialect.name == 'postgresql'
     with database_operation(db):
         rows = db.scalars(select(Institution).where(*filters).order_by(Institution.name, Institution.id)
             .offset((page - 1) * page_size).limit(page_size)).all()
@@ -155,18 +166,25 @@ def institution_page(db, filters, page, page_size, *, private=False, cache_total
                 item['provenance'] = row.provenance
 
         total = None
+
         if use_cache:
             now = time.monotonic()
             with _cache_lock:
-                cached = _total_count_cache.get(engine)
-                if cached and cached[0] > now:
-                    total = cached[1]
+                engine_cache = _total_count_cache.setdefault(engine, {})
+                cached = engine_cache.get(count_cache_key)
+                total = cached[1] if cached and cached[0] > now else None
             if total is None:
-                total = db.scalar(select(func.count()).select_from(Institution).where(*filters))
+                total = db.scalar(
+                    select(func.count()).select_from(Institution).where(*filters)
+                )
                 with _cache_lock:
-                    _total_count_cache[engine] = (now + _CACHE_TTL_SECONDS, total)
+                    _total_count_cache.setdefault(engine, {})[count_cache_key] = (
+                        now + _CACHE_TTL_SECONDS, total
+                    )
         else:
-            total = db.scalar(select(func.count()).select_from(Institution).where(*filters))
+            total = db.scalar(
+                select(func.count()).select_from(Institution).where(*filters)
+            )
 
         return dict(data=data, total=total, page=page, page_size=page_size)
 
