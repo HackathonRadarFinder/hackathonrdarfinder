@@ -8,6 +8,7 @@ from app.api.deps import require_admin
 from app.core.database import get_db
 from app.services import release_admin
 
+v1_router = APIRouter(dependencies=[Depends(require_admin)])
 router = APIRouter(prefix='/admin', tags=['Admin operations'], dependencies=[Depends(require_admin)])
 
 
@@ -16,16 +17,19 @@ class RoleAssignment(BaseModel):
     role: Literal['user', 'institution_coordinator', 'reviewer', 'source_manager', 'data_scientist', 'administrator']
 
 
-@router.put('/users/{user_id}/role')
+@v1_router.put('/users/{user_id}/role')
 def change_role(user_id: UUID, body: RoleAssignment, actor=Depends(require_admin), db: Session = Depends(get_db)):
     return release_admin.assign_role(db, user_id, body.role, actor)
 
 
-@router.get('/audit')
+@v1_router.get('/audit')
 def audit(page: Annotated[int, Query(ge=1, le=2147483647)] = 1, db: Session = Depends(get_db)):
     return release_admin.audit_history(db, page)
 
 
-@router.get('/notification-monitor')
+@v1_router.get('/notification-monitor')
 def monitor(db: Session = Depends(get_db)):
     return release_admin.notification_monitor(db)
+
+
+router.include_router(v1_router)

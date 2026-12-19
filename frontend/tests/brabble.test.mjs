@@ -35,7 +35,7 @@ test('approved synthetic Brabble records flow through SQLite, /events/, API clie
       assert.match(html, /Original platform:/);
       assert.ok(html.includes(event.acquisition.provider_url));
       assert.match(html, /₹18K/);
-      assert.match(html, /Starts<\/dt><dd>Not provided/);
+      assert.match(html, /Starts<\/dt><dd><span class="platform-unknown-badge">Unknown<\/span>/);
     }
     const source = readFileSync(resolve('src/LivePlatform.jsx'), 'utf-8');
     assert.equal((source.match(/<ProviderCredit acquisition=\{event.acquisition\}/g) || []).length, 2);
@@ -86,7 +86,7 @@ test('genuinely reviewed pilot passes disposable import, API pagination and actu
     assert.match(html, /Hacknauts 2.0/);
     assert.match(html, /Causmic Club/);
     assert.match(html, /time not published/);
-    assert.match(html, /Registration deadline<\/dt><dd>Not provided/);
+    assert.match(html, /Registration deadline<\/dt><dd><span class="platform-unknown-badge">Unknown<\/span>/);
     assert.match(html, /Brabble\.ai/);
     assert.ok(html.includes(page.data[0].acquisition.provider_url));
   } finally {

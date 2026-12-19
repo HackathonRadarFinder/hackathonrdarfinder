@@ -92,7 +92,7 @@ try {
   await page.getByRole('button', { name: 'Mark as read', exact: true }).first().click();
   await page.getByText('Read', { exact: true }).first().waitFor();
   passed('Explicit consent and stored notices work without claiming email delivery');
-  await navigate('Admin');
+  await page.goto(`${base}/admin`);
   await page.getByRole('alert').first().waitFor();
   assert.equal(await page.getByRole('table').count(), 0);
   assert.equal((await fetch(`${base}/api/admin/stats`)).status, 401);
@@ -122,8 +122,8 @@ try {
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await page.locator('.platform-session').getByRole('link', { name: 'Sign in', exact: true }).waitFor();
   await page.goto(`${base}/forgot-password`);
-  await page.getByRole('heading', { name: 'Password reset unavailable', exact: true }).waitFor();
-  passed('Unsupported password recovery shows an accurate unavailable state');
+  await page.getByRole('heading', { name: 'Reset Password', exact: true }).waitFor();
+  passed('Password recovery displays reset form');
   await page.goto(`${base}/predictions`);
   await page.getByText(/No eligible public predictions/).waitFor();
   assert.equal(await page.locator('.platform-grid article').count(), 0);
