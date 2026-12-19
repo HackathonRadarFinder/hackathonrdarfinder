@@ -72,3 +72,13 @@ test('Unknown is used consistently for missing entity values and common placehol
   assert.match(live, /<FieldValue value=\{event\.description\} \/>/);
   assert.match(live, /<FieldValue value=\{row\.name\} \/>/);
 });
+
+test('authenticated header renders a circular initials avatar and keeps sign out', () => {
+  assert.match(live, /className="platform-user-avatar" role="img"/);
+  assert.match(live, /\{userInitials\(user\.name\)\}/);
+  assert.match(live, /<button disabled=\{isLoading\} onClick=\{logout\}>Sign out<\/button>/);
+  assert.match(
+    readFileSync(new URL('../src/platform.css', import.meta.url), 'utf8'),
+    /\.platform-session > \.platform-user-avatar\s*\{[^}]*width:\s*42px;[^}]*height:\s*42px;[^}]*border-radius:\s*50%;/s,
+  );
+});

@@ -129,7 +129,11 @@ def test_models_and_migrations_have_no_drift(engine):
         postgres_only = {'ix_hackathons_title_trgm', 'ix_hackathons_description_trgm', 'ix_hackathons_location_trgm',
                          'ix_hackathons_mode_trgm', 'ix_institutions_country_state_district_category',
                          'ix_institutions_state_district', 'ix_hackathons_state_start_date',
-                         'ix_hackathons_institution_start_date', 'ix_jobs_skills_gin'}
+                         'ix_hackathons_institution_start_date', 'ix_jobs_skills_gin',
+                         'ix_institutions_name_id', 'ix_institutions_lower_university',
+                         'ix_institutions_name_trgm', 'ix_institutions_university_trgm',
+                         'ix_institutions_city_trgm', 'ix_institutions_state_trgm',
+                         'ix_institutions_district_trgm'}
 
         def include_object(obj, name, type_, reflected, compare_to):
             return not (type_ == 'index' and name in postgres_only)
