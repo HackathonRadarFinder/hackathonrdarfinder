@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { api, safeEventUrl } from '../services/apiClient';
 
 const ISSUE_TYPES = [
-  { value: 'inaccurate', label: 'Information is inaccurate' },
-  { value: 'outdated', label: 'Information is outdated' },
+  { value: 'incorrect_information', label: 'Information is incorrect' },
+  { value: 'outdated_information', label: 'Information is outdated' },
+  { value: 'missing_information', label: 'Information is missing' },
   { value: 'broken_link', label: 'Link is broken' },
+  { value: 'duplicate_listing', label: 'Duplicate listing' },
   { value: 'other', label: 'Other' },
 ];
 const EMPTY = { issueType: '', description: '', suggestedCorrection: '', evidenceUrl: '' };
@@ -45,14 +47,16 @@ export default function ReportIssueModal({ open, onClose, listingType = 'hackath
     setSubmitError('');
     if (!validate()) return;
     setBusy(true);
-    try {
+       try {
+      const proposed = {};
+      if (form.suggestedCorrection.trim()) proposed.suggested_correction = form.suggestedCorrection.trim();
+      if (form.evidenceUrl.trim()) proposed.evidence_url = form.evidenceUrl.trim();
       await api.reportListing({
         listing_type: listingType,
         listing_id: listingId,
         issue_type: form.issueType,
         description: form.description.trim(),
-        suggested_correction: form.suggestedCorrection.trim() || null,
-        evidence_url: form.evidenceUrl.trim() || null,
+        proposed_changes: Object.keys(proposed).length ? proposed : null,
       });
       setDone(true);
     } catch (error) {
@@ -73,7 +77,8 @@ export default function ReportIssueModal({ open, onClose, listingType = 'hackath
       {done ? <>
         <p role="status">Thank you. Your report was submitted and will be reviewed.</p>
         <button type="button" onClick={onClose}>Close</button>
-      </> : <form onSubmit={submit} noValidate>
+      </> : <form className="report-form" onSubmit={submit} noValidate>
+        <style>{`.report-form{display:flex;flex-direction:column;gap:.5rem}.report-form label{display:flex;flex-direction:column;gap:.35rem;font-weight:600}.report-form select,.report-form textarea,.report-form input{width:100%;box-sizing:border-box;padding:.5rem;font-weight:400}.report-actions{display:flex;gap:.75rem;margin-top:.75rem}.report-actions button{padding:.5rem 1rem}`}</style>
         <label>What is wrong?
           <select value={form.issueType} onChange={event => setForm({ ...form, issueType: event.target.value })} aria-invalid={!!errors.issueType}>
             <option value="">Select a problem</option>
@@ -94,7 +99,7 @@ export default function ReportIssueModal({ open, onClose, listingType = 'hackath
         </label>
         {errors.evidenceUrl && <p role="alert" style={fieldError}>{errors.evidenceUrl}</p>}
         {submitError && <p role="alert" style={fieldError}>{submitError}</p>}
-        <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
+         <div className="report-actions">
           <button type="submit" disabled={busy}>{busy ? 'Submitting...' : 'Submit report'}</button>
           <button type="button" onClick={onClose} disabled={busy}>Cancel</button>
         </div>

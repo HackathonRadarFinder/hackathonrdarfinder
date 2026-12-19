@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { Building2, ExternalLink, Landmark, User } from 'lucide-react';
 import { getInvestors } from '../apiClient';
 import { DEMO_INVESTORS_NOTICE, demoInvestors } from '../demo/investorDemoData';
+import ReportIssueModal from '../components/ReportIssueModal';
 import {
   INVESTOR_TYPES,
   UNKNOWN_VALUE,
@@ -45,6 +46,8 @@ function InvestorTypeIcon({ type }) {
 }
 
 export function InvestorCard({ investor, demoMode = false }) {
+    const [reportOpen, setReportOpen] = useState(false);
+  const closeReport = useCallback(() => setReportOpen(false), []);
   const detailPath = investor.id
     ? `/investors/${encodeURIComponent(investor.id)}`
     : '/investors';
@@ -100,9 +103,13 @@ export function InvestorCard({ investor, demoMode = false }) {
           </dd>
         </div>
       </dl>
-      <Link className="platform-action" to={detailPath} state={linkState}>
-        View details →
-      </Link>
+           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginTop: '0.75rem' }}>
+        <Link className="platform-action" to={detailPath} state={linkState}>
+          View details →
+        </Link>
+        <button type="button" style={{ fontSize: '0.85rem', padding: '0.25rem 0.6rem' }} onClick={() => setReportOpen(true)}>Report an issue</button>
+      </div>
+            <ReportIssueModal open={reportOpen} onClose={closeReport} listingType="investor" listingId={investor.id} listingName={investor.name} />
     </article>
   );
 }
