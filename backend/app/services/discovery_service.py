@@ -284,7 +284,12 @@ def _run_source(db, key, now, *, allow_live=False, collector=None):
     run.finished_at = max(current, utc(datetime.now(timezone.utc)))
     db.execute(delete(DiscoveryLock).where(DiscoveryLock.id == 1, DiscoveryLock.run_id == run.id))
     db.commit()
-    return {'status': status, 'error_code': error, **metrics}
+    return {
+    'status': status,
+    'error_code': error,
+    'run_id': str(run.id),
+    **metrics,
+}
 
 
 def run_due(db, now, *, allow_live=False, limit=10):

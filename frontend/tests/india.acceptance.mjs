@@ -61,7 +61,7 @@ try {
   await page.getByLabel(/^Password/).fill('DisposablePassword123!');
   await page.getByRole('button',{name:'Sign In to Radar',exact:true}).click();
   await page.waitForURL(url => !url.pathname.includes('login'));
-  const menu = page.getByRole('button',{name:'Menu',exact:true});
+  const menu = page.getByRole('button',{name:'Open navigation',exact:true});
   if (await menu.isVisible() && await menu.getAttribute('aria-expanded') === 'false') await menu.click();
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Admin',exact:true}).click();
   await page.getByRole('heading',{name:'Discovery coverage and failures'}).waitFor();

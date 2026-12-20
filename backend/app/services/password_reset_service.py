@@ -7,7 +7,7 @@ import logging
 import secrets
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.core.config import settings
 from app.core.security import get_password_hash
@@ -116,17 +116,30 @@ def confirm_otp(email: str, code: str, new_password: str, db) -> dict:
     now = utcnow()
     if row is None or row.expires_at <= now or row.attempts >= MAX_ATTEMPTS:
         raise HTTPException(400, INVALID_RESPONSE)
-    if not hmac.compare_digest(row.code_digest, code_digest(email, code)):
+    expected_digest = code_digest(email, code)
+    if not hmac.compare_digest(row.code_digest, expected_digest):
         row.attempts += 1
         db.commit()
         raise HTTPException(400, INVALID_RESPONSE)
+    # Atomic conditional delete prevents concurrent replay even on dialects without row locks.
+    consumed = db.execute(
+        delete(PasswordResetOTP).where(
+            PasswordResetOTP.email_key == row.email_key,
+            PasswordResetOTP.code_digest == expected_digest,
+            PasswordResetOTP.expires_at > now,
+            PasswordResetOTP.attempts < MAX_ATTEMPTS,
+        )
+    )
+    if consumed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(400, INVALID_RESPONSE)
     user = db.scalar(select(User).where(User.email == email, User.status == 'active').with_for_update())
     if user is None:
+        db.rollback()
         raise HTTPException(400, INVALID_RESPONSE)
     user.password_hash = get_password_hash(new_password)
     user.token_version = (user.token_version or 0) + 1
     db.add(AuditLog(user_id=user.id, action='password_reset_completed',
                     entity_type='user', entity_id=user.id, details='{}'))
-    db.delete(row)  # Single use; code cannot be replayed.
     db.commit()
     return {'message': 'Password updated. Please sign in with your new password.'}

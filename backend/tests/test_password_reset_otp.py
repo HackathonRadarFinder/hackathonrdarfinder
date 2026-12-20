@@ -1,5 +1,9 @@
 """OTP recovery tests use only a disposable SQLite DB and a fake sender."""
+from datetime import timedelta
+import threading
+
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -111,3 +115,75 @@ def test_disabled_otp_does_not_send(recovery, monkeypatch):
     response = client.post('/auth/password-reset/request', json={'email':'student@example.com'})
     assert response.status_code == 503
     assert not deliveries
+
+
+def test_v1_password_reset_expires_and_revokes_multiple_sessions(recovery):
+    client, sessions, deliveries = recovery
+    register(client)
+    tokens = [
+        client.post('/api/v1/auth/login', json={'email': 'student@example.com', 'password': 'OriginalPassword123!'}).json()['access_token']
+        for _ in range(3)
+    ]
+    for token in tokens:
+        assert client.get('/api/v1/auth/me', headers={'Authorization': f'Bearer {token}'}).status_code == 200
+
+    assert client.post('/api/v1/auth/password-reset/request', json={'email': 'student@example.com'}).status_code == 200
+    code = deliveries[-1][1]
+
+    # Expired code must be rejected and leave existing sessions untouched.
+    with sessions() as db:
+        row = db.scalar(select(PasswordResetOTP))
+        row.expires_at = row.expires_at - timedelta(minutes=11)
+        db.commit()
+
+    expired = client.post('/api/v1/auth/password-reset/confirm', json={
+        'email': 'student@example.com', 'code': code, 'new_password': 'CompletelyNewPassword456!'})
+    assert expired.status_code == 400
+    assert client.get('/api/v1/auth/me', headers={'Authorization': f'Bearer {tokens[0]}'}).status_code == 200
+
+    # Fresh code succeeds and revokes all three earlier JWTs.
+    with sessions() as db:
+        row = db.scalar(select(PasswordResetOTP))
+        row.expires_at = reset.utcnow() + timedelta(minutes=10)
+        db.commit()
+
+    confirmed = client.post('/api/v1/auth/password-reset/confirm', json={
+        'email': 'student@example.com', 'code': code, 'new_password': 'CompletelyNewPassword456!'})
+    assert confirmed.status_code == 200
+    for token in tokens:
+        assert client.get('/api/v1/auth/me', headers={'Authorization': f'Bearer {token}'}).status_code == 401
+        assert client.get('/auth/me', headers={'Authorization': f'Bearer {token}'}).status_code == 401
+
+
+def test_concurrent_otp_confirm_allows_only_single_use(recovery):
+    client, sessions, deliveries = recovery
+    register(client)
+    assert client.post('/api/v1/auth/password-reset/request', json={'email': 'student@example.com'}).status_code == 200
+    code = deliveries[-1][1]
+
+    barrier = threading.Barrier(2)
+    results = []
+    lock = threading.Lock()
+
+    def worker(password):
+        with sessions() as db:
+            barrier.wait(timeout=5)
+            try:
+                res = reset.confirm_otp('student@example.com', code, password, db)
+                outcome = (200, res)
+            except HTTPException as exc:
+                outcome = (exc.status_code, exc.detail)
+            with lock:
+                results.append(outcome)
+
+    threads = [
+        threading.Thread(target=worker, args=('ConcurrentPasswordOne123!',)),
+        threading.Thread(target=worker, args=('ConcurrentPasswordTwo456!',)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+
+    statuses = sorted(status for status, _ in results)
+    assert statuses == [200, 400]

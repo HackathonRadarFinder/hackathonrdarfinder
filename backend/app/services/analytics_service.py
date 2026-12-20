@@ -5,8 +5,11 @@ are detected at run time. If they are missing the metric is reported as
 unavailable instead of a made-up zero.
 """
 from datetime import datetime, timedelta, timezone
+import threading
+import time
+import weakref
 
-from sqlalchemy import func, inspect, select, text
+from sqlalchemy import case, func, inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.models.hackathon import Hackathon
@@ -20,11 +23,38 @@ def _now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def _columns(db: Session, table: str) -> set[str]:
-    inspector = inspect(db.get_bind())
-    if not inspector.has_table(table):
-        return set()
-    return {column["name"] for column in inspector.get_columns(table)}
+# Table columns only change through migrations, so reflecting them on every request
+# is wasted round trips. Cache per engine. A table that does not exist yet is cached
+# for a shorter time so a freshly migrated jobs/ingest_runs table appears quickly.
+SCHEMA_CACHE_TTL_SECONDS = 300
+MISSING_TABLE_TTL_SECONDS = 30
+_schema_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+_schema_lock = threading.Lock()
+
+
+def clear_schema_cache() -> None:
+    with _schema_lock:
+        _schema_cache.clear()
+
+
+def _columns(db: Session, table: str) -> frozenset[str]:
+    bind = db.get_bind()
+    engine = getattr(bind, "engine", bind)
+    now = time.monotonic()
+    with _schema_lock:
+        entry = _schema_cache.get(engine, {}).get(table)
+    if entry and entry[0] > now:
+        return entry[1]
+    inspector = inspect(engine)
+    if inspector.has_table(table):
+        columns = frozenset(column["name"] for column in inspector.get_columns(table))
+        expires = now + SCHEMA_CACHE_TTL_SECONDS
+    else:
+        columns = frozenset()
+        expires = now + MISSING_TABLE_TTL_SECONDS
+    with _schema_lock:
+        _schema_cache.setdefault(engine, {})[table] = (expires, columns)
+    return columns
 
 
 def _live_filter(columns: set[str]) -> str:
@@ -104,16 +134,18 @@ def _last_successful_ingest_by_area(db: Session):
 def get_analytics_summary(db: Session) -> dict:
     now = _now()
     with database_operation(db):
-        total = db.scalar(select(func.count()).select_from(Hackathon)) or 0
-        upcoming = db.scalar(select(func.count()).select_from(Hackathon)
-                             .where(Hackathon.start_date >= now)) or 0
+        total, upcoming, latest, last_24h, last_7d = db.execute(
+            select(
+                func.count(),
+                func.coalesce(func.sum(case((Hackathon.start_date >= now, 1), else_=0)), 0),
+                func.max(Hackathon.scraped_at),
+                func.coalesce(func.sum(case((Hackathon.scraped_at >= now - timedelta(hours=24), 1), else_=0)), 0),
+                func.coalesce(func.sum(case((Hackathon.scraped_at >= now - timedelta(days=7), 1), else_=0)), 0),
+            ).select_from(Hackathon)
+        ).one()
+        total, upcoming, last_24h, last_7d = int(total), int(upcoming), int(last_24h), int(last_7d)
         by_category, category_status = _hackathons_by_category(db, now)
         colleges = db.scalar(select(func.count()).select_from(Institution)) or 0
-        latest = db.scalar(select(func.max(Hackathon.scraped_at)))
-        last_24h = db.scalar(select(func.count()).select_from(Hackathon)
-                             .where(Hackathon.scraped_at >= now - timedelta(hours=24))) or 0
-        last_7d = db.scalar(select(func.count()).select_from(Hackathon)
-                            .where(Hackathon.scraped_at >= now - timedelta(days=7))) or 0
         jobs = _active_jobs(db, now)
         live = _live_hackathons(db, now)
         ingest_by_area, ingest_status = _last_successful_ingest_by_area(db)
