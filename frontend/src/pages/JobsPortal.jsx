@@ -10,6 +10,7 @@ const EMPTY_FILTERS = {
   location: '',
   remoteMode: '',
   skills: '',
+  experience: '',
   postedWithinDays: '',
   employer: '',
 };
@@ -30,10 +31,9 @@ export default function JobsPortal({ type = 'jobs' }) {
     const [reporting, setReporting] = useState(null);
   const closeReport = useCallback(() => setReporting(null), []);
 
-  const filters = filterState.query === query
-    ? filterState.values
-    : { ...filterState.values, role: query };
-
+const filters = filterState.query === query
+  ? filterState.values
+  : { ...filterState.values, role: query };
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -177,6 +177,21 @@ export default function JobsPortal({ type = 'jobs' }) {
             />
             <small>Separate skills with commas.</small>
           </label>
+
+          <label>
+            Experience
+            <select
+              value={filters.experience}
+              onChange={event => updateFilter('experience', event.target.value)}
+            >
+              <option value="">All Experience Levels</option>
+              <option value="fresher">Fresher</option>
+              <option value="0-1">0–1 years</option>
+              <option value="1-3">1–3 years</option>
+              <option value="3-5">3–5 years</option>
+              <option value="5+">5+ years</option>
+            </select>
+         </label>
 
           <label>
             Posted date
