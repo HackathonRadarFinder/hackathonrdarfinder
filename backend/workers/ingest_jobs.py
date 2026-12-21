@@ -192,35 +192,62 @@ def _extract_json_ld_jobs(html: str, base_url: str, source_name: str) -> list[di
 
 
 def collect_unstop_jobs() -> list[dict[str, Any]]:
+    import json
+    import urllib.request
+
+    api_url = "https://unstop.com/api/public/opportunity/search-result?opportunity=internships&per_page=25"
+    req = urllib.request.Request(
+        api_url,
+        headers={
+            "User-Agent": "Mozilla/5.0",
+            "Accept": "application/json",
+        },
+    )
+    out: list[dict[str, Any]] = []
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+        rows = payload.get("data", {}).get("data", [])
+        for row in rows:
+            title = _clean_text(str(row.get("title") or ""))
+            if not title:
+                continue
+            org = row.get("organisation") or {}
+            company = _clean_text(str(org.get("name") or "Unstop Listing"))
+            public_url = row.get("public_url") or ""
+            full_url = f"https://unstop.com/{public_url.lstrip('/')}" if public_url else f"https://unstop.com/o/{row.get('id')}"
+            opp_id = str(row.get("id") or full_url)
+            city = _extract_city(title)
+            out.append({
+                "title": title,
+                "company": company,
+                "apply_url": full_url,
+                "source_url": full_url,
+                "source": "unstop",
+                "external_id": f"unstop:{opp_id}",
+                "job_type": "internship" if "intern" in title.lower() or row.get("type") == "internships" else "job",
+                "seniority": "entry",
+                "country": "India",
+                "city": city,
+                "location_text": city or "India",
+                "skills": _extract_skills(title),
+                "posted_at": datetime.now(timezone.utc),
+            })
+            if len(out) >= 25:
+                break
+        if out:
+            return out
+    except Exception:
+        pass
+
+    # Fallback: original HTML scrape
     url = "https://unstop.com/internship/internship-for-fresher"
     html = _http_get_text(url, accept="text/html,application/xhtml+xml")
     items = _extract_json_ld_jobs(html, url, "unstop")
     if items:
         return items[:25]
-    out: list[dict[str, Any]] = []
-    for m in re.finditer(r'href=["\']([^"\']*(?:/internships/|/internship/|/jobs/)[^"\']*)["\'][^>]*>(.*?)</a>', html, re.I | re.S):
-        title = _clean_text(m.group(2))
-        if len(title) < 4 or not any(k in title.lower() for k in STUDENT_FRESHER_KEYWORDS):
-            continue
-        full_url = urljoin(url, m.group(1))
-        out.append({
-            "title": title,
-            "company": "Unstop Listing",
-            "apply_url": full_url,
-            "source_url": full_url,
-            "source": "unstop",
-            "external_id": f"unstop:{full_url}",
-            "job_type": "internship" if "intern" in title.lower() else "job",
-            "seniority": "entry",
-            "country": "India",
-            "city": _extract_city(title),
-            "location_text": "India",
-            "skills": _extract_skills(title),
-            "posted_at": datetime.now(timezone.utc),
-        })
-        if len(out) >= 25:
-            break
     return out
+
 
 
 def collect_internshala_jobs() -> list[dict[str, Any]]:
