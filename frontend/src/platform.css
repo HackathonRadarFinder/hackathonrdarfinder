@@ -1314,3 +1314,85 @@ nav a.active::before {
 .platform-card-actions > :last-child {
   margin-left: auto !important;
 }
+
+/* =====================================================================
+   Responsive Layout, Sidebar Alignment & Filter Padding Fixes
+   ===================================================================== */
+
+/* 1. Even padding inside Explore & Jobs filter panels */
+.platform-filter {
+  padding: 1.25rem !important;
+  box-sizing: border-box !important;
+}
+
+/* 2. Left-align sidebar links so icons and labels never zigzag */
+aside nav a,
+.platform-sidebar nav a {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  text-align: left !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  gap: 0.75rem !important;
+  padding: 0.65rem 0.9rem !important;
+}
+
+/* 3. Prevent event/job cards from squishing into 1-letter vertical columns */
+.platform-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
+  gap: 1.25rem !important;
+  min-width: 0 !important;
+}
+
+.platform-card {
+  min-width: 0 !important;
+  word-wrap: break-word !important;
+  overflow-wrap: break-word !important;
+}
+
+/* 4. Fix Investors filter row overlapping when narrow */
+.investor-filters {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)) !important;
+  gap: 0.85rem 1rem !important;
+  align-items: end !important;
+  margin-bottom: 1.25rem !important;
+}
+
+.investor-filters label {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.35rem !important;
+  min-width: 0 !important;
+}
+
+.investor-filters input {
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.investor-filters button {
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+/* 5. Stack filter sidebar above main content on smaller/narrow viewports */
+@media (max-width: 1100px) {
+  .platform-layout,
+  .platform-directory-layout,
+  .explore-layout,
+  .jobs-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 1.25rem !important;
+  }
+
+  .platform-filter {
+    position: static !important;
+    max-height: none !important;
+    overflow-y: visible !important;
+    width: 100% !important;
+  }
+}
