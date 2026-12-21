@@ -159,7 +159,7 @@ class EventListParams(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)
     ] | None = None
     organization_id: int | None = Field(default=None, ge=1, le=2_147_483_647)
-    sort: Literal['id', 'title', 'start_date', 'deadline'] | None = None
+    sort: Literal['id', 'title', 'start_date', 'deadline', 'latest'] | None = None
     period: Literal['upcoming', 'past'] | None = None
     deadline_from: date | None = None
     deadline_to: date | None = None

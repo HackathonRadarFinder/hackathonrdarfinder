@@ -476,8 +476,17 @@ def get_event_page(db: Session, query: EventListParams):
         event_end = func.coalesce(Hackathon.end_date, Hackathon.start_date)
         filters.append(event_end >= boundary if query.period == 'upcoming' else event_end < boundary)
     column = {'id': Hackathon.id, 'title': Hackathon.title,
-              'start_date': Hackathon.start_date, 'deadline': Hackathon.registration_deadline}[query.sort or 'id']
-    ordering = [column.asc().nulls_last(), Hackathon.id.asc()] if query.sort != 'id' else [Hackathon.id.asc()]
+              'start_date': Hackathon.start_date, 'deadline': Hackathon.registration_deadline}.get(query.sort or 'id', Hackathon.id)
+    if query.sort == 'latest':
+        ordering = [
+            Hackathon.start_date.desc().nulls_last(),
+            Hackathon.last_seen_at.desc().nulls_last(),
+            Hackathon.id.desc(),
+        ]
+    elif query.sort != 'id':
+        ordering = [column.asc().nulls_last(), Hackathon.id.asc()]
+    else:
+        ordering = [Hackathon.id.asc()]
 
     # Reuse exactly the same predicates for the count and page. Autoescape treats
     # %, _ and the escape character as literal text, not client-supplied wildcards.
