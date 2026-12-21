@@ -420,7 +420,7 @@ def _event_values(db: Session, event: EventCreate) -> dict:
 
 def get_events(db: Session):
     with database_operation(db):
-        return with_attribution(db, db.scalars(select(Hackathon).order_by(Hackathon.id)).all())
+        return with_attribution(db, db.scalars(select(Hackathon).order_by(Hackathon.start_date.desc().nulls_last(), Hackathon.last_seen_at.desc().nulls_last(), Hackathon.id.desc())).all())
 
 
 def get_event_page(db: Session, query: EventListParams):
@@ -477,7 +477,7 @@ def get_event_page(db: Session, query: EventListParams):
         filters.append(event_end >= boundary if query.period == 'upcoming' else event_end < boundary)
     column = {'id': Hackathon.id, 'title': Hackathon.title,
               'start_date': Hackathon.start_date, 'deadline': Hackathon.registration_deadline}[query.sort or 'id']
-    ordering = [column.asc().nulls_last(), Hackathon.id.asc()] if query.sort != 'id' else [Hackathon.id.asc()]
+    ordering = ([column.asc().nulls_last(), Hackathon.id.desc()] if query.sort in ('title', 'deadline') else [Hackathon.start_date.desc().nulls_last(), Hackathon.last_seen_at.desc().nulls_last(), Hackathon.id.desc()])
 
     # Reuse exactly the same predicates for the count and page. Autoescape treats
     # %, _ and the escape character as literal text, not client-supplied wildcards.
