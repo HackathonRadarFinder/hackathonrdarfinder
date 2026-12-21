@@ -842,3 +842,123 @@
     transition: none;
   }
 }
+
+/* Preferences & notifications layout polish */
+.preferences-page {
+  padding-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.preferences-header h1 {
+  margin: 0 0 0.35rem 0;
+}
+
+.preferences-header p {
+  margin: 0;
+}
+
+.preferences-tabs {
+  display: inline-flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.25rem;
+}
+
+.preferences-card,
+.preferences-page form {
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  background: var(--surface, #ffffff);
+}
+
+.preferences-page form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem 1.25rem;
+  align-items: end;
+  margin-top: 0.75rem;
+}
+
+.preferences-page form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-weight: 500;
+  font-size: 0.92rem;
+}
+
+.preferences-page form label:has(input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.55rem;
+  grid-column: 1 / -1;
+  font-weight: 400;
+}
+
+.preferences-page form input:not([type="checkbox"]),
+.preferences-page form select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 8px;
+}
+
+.preferences-page form button[type="submit"] {
+  justify-self: start;
+  width: fit-content;
+}
+
+.notifications-section {
+  margin-top: 2rem;
+}
+
+.notifications-section h2 {
+  margin-bottom: 1rem;
+}
+
+.notifications-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.notification-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.35rem;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  margin: 0;
+}
+
+.notification-card-body h3 {
+  margin: 0 0 0.25rem 0;
+  font-size: 1rem;
+}
+
+.notification-card-body p {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.notification-card-action {
+  flex-shrink: 0;
+}
+
+.notification-read-badge {
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+@media (max-width: 640px) {
+  .notification-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
