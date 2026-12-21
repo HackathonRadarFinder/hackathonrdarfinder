@@ -962,3 +962,88 @@
     align-items: flex-start;
   }
 }
+
+/* Predictions page polish */
+.predictions-page {
+  padding-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 960px;
+}
+
+.predictions-header h1 {
+  margin: 0.2rem 0 0.4rem 0;
+}
+
+.predictions-header p {
+  margin: 0;
+  max-width: 72ch;
+}
+
+.predictions-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+.predictions-metric-card {
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
+  background: var(--surface, #ffffff);
+}
+
+.predictions-metric-label {
+  display: block;
+  font-size: 0.85rem;
+  opacity: 0.72;
+  margin-bottom: 0.35rem;
+}
+
+.predictions-metric-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.predictions-metric-badge {
+  display: inline-block;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: rgba(234, 179, 8, 0.14);
+  color: #a16207;
+}
+
+.predictions-empty-card {
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 14px;
+  padding: 1.75rem 1.5rem;
+  background: var(--surface, #ffffff);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.predictions-empty-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.predictions-empty-card p {
+  margin: 0;
+  max-width: 70ch;
+}
+
+.predictions-cta {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 0.35rem;
+  padding: 0.6rem 1.1rem;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--border, #cbd5e1);
+}
