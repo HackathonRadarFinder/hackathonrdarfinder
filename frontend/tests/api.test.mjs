@@ -31,6 +31,12 @@ test('event pages always opt into bounded pagination and encode literal filters'
   assert.deepEqual(result.data, []);
 });
 
+test('event pagination rejects invalid pages and page sizes', async () => {
+  const client = createApiClient('/api', async () => ok({ data: [], total: 0, page: 1, page_size: 12 }));
+  for (const page of [0, -1, 1.5, '2', 2147483648]) await assert.rejects(client.events({ page }), /Invalid event page/);
+  for (const pageSize of [0, -1, 1.5, '12', 101]) await assert.rejects(client.events({ pageSize }), /Invalid event page size/);
+});
+
 test('event detail unwraps data, rejects invalid IDs and never invents fixtures', async () => {
   const client = createApiClient('/api', async url => { assert.equal(url, '/api/events/12'); return ok({ message: 'Event fetched successfully', data: { id: 12, title: 'Actual event' } }); });
   assert.equal((await client.event(12)).title, 'Actual event');
@@ -46,6 +52,7 @@ test('network and malformed response errors have no success fallback', async () 
   await assert.rejects(createApiClient('/api', async () => { throw new Error('private'); }).events(), /Cannot reach/);
   await assert.rejects(createApiClient('/api', async () => ok({ items: [] })).events(), /Invalid event page/);
   await assert.rejects(createApiClient('/api', async () => ({ json: async () => { throw new Error(); } })).events(), /unreadable/);
+  await assert.rejects(createApiClient('/api', async () => ok(null)).request('/test'), /null response/);
 });
 
 test('login uses actual /me profile rather than the claimed token role', async () => {
@@ -137,9 +144,17 @@ test('registration whitelists regular-account fields and authenticates through b
   client.clearSession();
 });
 
-test('unsupported reset never fabricates an email or calls an invented endpoint', async () => {
-  const client = createApiClient('/api', () => { assert.fail('No request expected'); });
-  await assert.rejects(client.forgotPassword('a@example.com'), /No email was sent/);
+test('unconfigured OTP reset reports backend failure and never claims email delivery', async () => {
+  let called = 0;
+  const client = createApiClient('/api', async (url, options) => {
+    called++;
+    assert.equal(url, '/api/auth/password-reset/request');
+    assert.deepEqual(JSON.parse(options.body), { email: 'a@example.com' });
+    assert.equal(options.headers.Authorization, undefined);
+    return bad(503, 'Email password reset is not configured.');
+  });
+  await assert.rejects(client.forgotPassword('a@example.com'), /not configured/);
+  assert.equal(called, 1);
 });
 
 test('request cancellation stays abortable', async () => {
@@ -183,4 +198,95 @@ test('late profile response cannot restore a logged-out account',async()=>{
   resolveUpdate(ok({...original,name:'After'}));
   await assert.rejects(update,/session ended/);
   assert.equal(lastUser,null);
+});
+
+test('college filter choices use the published facets endpoint and state-scoped districts', async () => {
+  const paths = [];
+  const client = createApiClient('/api', async (url, options) => {
+    paths.push(url);
+    assert.equal(options.headers.Authorization, undefined);
+    return ok({ states: ['Uttar Pradesh'], districts: ['Ghaziabad'] });
+  });
+  const choices = await client.institutionFilters('Uttar Pradesh');
+  assert.deepEqual(choices, { states: ['Uttar Pradesh'], districts: ['Ghaziabad'] });
+  const url = new URL(paths[0], 'http://localhost');
+  assert.equal(url.pathname, '/api/institutions/facets');
+  assert.equal(url.searchParams.get('state'), 'Uttar Pradesh');
+});
+
+test('college search combines state, district, name and pagination without changing source visibility', async () => {
+  let requestUrl;
+  const client = createApiClient('/api', async (url, options) => {
+    requestUrl = url;
+    assert.equal(options.headers.Authorization, undefined);
+    return ok({ data: [], page: 2, page_size: 25, total: 0 });
+  });
+  await client.institutions('Uttar Pradesh', 'Engineering', undefined, 2, 25, 'Ghaziabad');
+  const url = new URL(requestUrl, 'http://localhost');
+  assert.equal(url.pathname, '/api/institutions');
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    page: '2', page_size: '25', state: 'Uttar Pradesh',
+    district: 'Ghaziabad', q: 'Engineering',
+  });
+});
+
+test('investor list and detail use only backend-supported portfolio filters', async () => {
+  const calls = [];
+  const client = createApiClient('/api', async (url, options) => {
+    calls.push({ url, options });
+    return url.includes('/investors/7')
+      ? ok({ data: { id: 7, name: 'Fund', funds: [], portfolio: [] } })
+      : ok({ data: [{ id: 7, name: 'Fund', funds: [] }] });
+  });
+
+  const investors = await client.investors({
+    industry: ' AI ',
+    country: ' India ',
+    stage: ' Seed ',
+    portfolio: ' Startup ',
+    q: 'unsupported',
+  });
+  const listUrl = new URL(calls[0].url, 'http://localhost');
+  assert.equal(listUrl.pathname, '/api/investors');
+  assert.deepEqual(Object.fromEntries(listUrl.searchParams), {
+    industry: 'AI', country: 'India', stage: 'Seed', portfolio: 'Startup',
+  });
+  assert.equal(calls[0].options.headers.Authorization, undefined);
+  assert.equal(investors[0].id, 7);
+
+  const investor = await client.investor(7, { industry: ' AI ', portfolio: ' Startup ' });
+  const detailUrl = new URL(calls[1].url, 'http://localhost');
+  assert.equal(detailUrl.pathname, '/api/investors/7');
+  assert.deepEqual(Object.fromEntries(detailUrl.searchParams), { industry: 'AI', portfolio: 'Startup' });
+  assert.equal(calls[1].options.headers.Authorization, undefined);
+  assert.equal(investor.id, 7);
+  await assert.rejects(client.investor('../7'), /Invalid investor ID/);
+});
+
+test('investor methods reject missing or malformed response data', async () => {
+  const responses = [ok(null), ok({ data: null })];
+  const client = createApiClient('/api', async () => responses.shift());
+  await assert.rejects(client.investors(), /null response|Invalid investor list response/);
+  await assert.rejects(client.investor(7), /Invalid investor response/);
+});
+
+test('email OTP reset uses credential-free endpoints without leaking codes in URLs', async () => {
+  const captured = [];
+  const api = createApiClient('/api', async (url, options) => {
+    captured.push({ url, options });
+    return ok({ message: 'Request processed' });
+  });
+  await api.forgotPassword(' test@example.com ');
+  await api.confirmPasswordReset(' test@example.com ', ' 123456 ', 'NewStrongPassword123!');
+  assert.equal(captured[0].url, '/api/auth/password-reset/request');
+  assert.equal(captured[1].url, '/api/auth/password-reset/confirm');
+  for (const item of captured) {
+    assert.equal(item.options.method, 'POST');
+    assert.equal(item.options.headers.Authorization, undefined);
+    assert.ok(!item.url.includes('123456') && !item.url.includes('NewStrongPassword'));
+  }
+  assert.deepEqual(JSON.parse(captured[0].options.body), { email: 'test@example.com' });
+  assert.deepEqual(JSON.parse(captured[1].options.body), {
+    email: 'test@example.com', code: '123456', new_password: 'NewStrongPassword123!',
+  });
 });
