@@ -143,6 +143,7 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       if (deadlineTo) params.set('deadline_to', deadlineTo);
       if (sort) params.set('sort', sort);
       if (period) params.set('period', period);
+      if (!params.has('sort')) params.set('sort', 'latest');
       const result = await request(`/events/?${params}`, { signal, authenticated: false });
       if (!Array.isArray(result.data) || !Number.isInteger(result.total) || !Number.isInteger(result.page)) {
         throw new Error('Invalid event page response.');
