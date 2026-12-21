@@ -1022,6 +1022,7 @@ export default function LivePlatform() {
     }).catch(error => { if (!controller.signal.aborted) setBookmarkError(error.message); });
     return () => controller.abort();
   }, [user]);
+  useEffect(() => { if (user) setBookmarkError(''); }, [user]);
   async function toggle(id) {
     if (!user) { setBookmarkError('Sign in to save events to your account.'); return; }
     if (saving) return;
