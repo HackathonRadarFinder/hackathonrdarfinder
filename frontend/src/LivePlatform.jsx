@@ -1082,11 +1082,11 @@ export default function LivePlatform() {
           <NavLink to="/predictions" title="Predictions" onClick={closeNavigationMenus}>
             <BrainCircuit size={19} aria-hidden="true" /><span className="platform-sidebar-label">Predictions</span>
           </NavLink>
-          <NavLink to="/notifications" title="Preferences" onClick={closeNavigationMenus}>
-            <Settings2 size={19} aria-hidden="true" /><span className="platform-sidebar-label">Preferences</span>
-          </NavLink>
           <NavLink to="/analytics" title="Analytics" onClick={closeNavigationMenus}>
             <ChartNoAxesCombined size={19} aria-hidden="true" /><span className="platform-sidebar-label">Analytics</span>
+          </NavLink>
+          <NavLink to="/notifications" title="Preferences" onClick={closeNavigationMenus}>
+            <Settings2 size={19} aria-hidden="true" /><span className="platform-sidebar-label">Preferences</span>
           </NavLink>
           {canAccessAdmin && <NavLink to="/admin" title="Admin" onClick={closeNavigationMenus}>
             <Shield size={19} aria-hidden="true" /><span className="platform-sidebar-label">Admin</span>
