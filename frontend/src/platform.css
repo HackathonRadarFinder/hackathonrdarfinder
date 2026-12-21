@@ -1172,3 +1172,96 @@ nav a.active::before {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* =====================================================================
+   Event Cards, Event Details & Sticky Filter Sidebar Polish
+   ===================================================================== */
+
+/* Card footer: separate "View details" and "Report an issue" cleanly */
+.platform-card > div:last-child,
+.platform-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+
+.platform-card button {
+  font-size: 0.85rem;
+  padding: 0.42rem 0.78rem;
+  border-radius: 8px;
+}
+
+/* Sticky, independently scrollable Explore filter sidebar */
+.platform-filter {
+  position: sticky;
+  top: 80px;
+  align-self: start;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  padding-right: 0.35rem;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 900px) {
+  .platform-filter {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
+/* Event Details page: clean spacing, bordered metadata & action row */
+.platform-detail {
+  max-width: 960px;
+  padding-top: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.platform-detail > a,
+.platform-detail > p:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.25rem;
+}
+
+.platform-detail dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  padding: 1.25rem 1.4rem;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 14px;
+  background: var(--surface, #ffffff);
+  margin: 0;
+}
+
+.platform-detail dl > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.platform-detail dt {
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0.68;
+}
+
+.platform-detail dd {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+/* Prevent "Last source update" text from colliding with action buttons */
+.platform-detail button,
+.platform-detail .platform-action {
+  margin-left: 0.5rem;
+  margin-top: 0.4rem;
+}
