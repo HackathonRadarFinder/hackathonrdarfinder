@@ -1265,3 +1265,39 @@ nav a.active::before {
   margin-left: 0.5rem;
   margin-top: 0.4rem;
 }
+
+/* Collapsible More filters drawer */
+.platform-more-filters {
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  padding: 0.65rem 0.85rem;
+  background: var(--surface, #ffffff);
+  margin: 0.35rem 0;
+}
+
+.platform-more-filters summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.platform-more-filters summary::after {
+  content: "+";
+  font-size: 1.1rem;
+  opacity: 0.7;
+}
+
+.platform-more-filters[open] summary::after {
+  content: "?";
+}
+
+.platform-more-filters-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
