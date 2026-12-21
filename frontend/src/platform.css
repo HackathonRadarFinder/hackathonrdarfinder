@@ -962,3 +962,129 @@
     align-items: flex-start;
   }
 }
+
+/* =====================================================================
+   Hackathon Radar ? Non-breaking visual identity & micro-interactions
+   ===================================================================== */
+
+@keyframes radarPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(79, 70, 229, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0);
+  }
+}
+
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Smooth page/tab transitions */
+[role="tabpanel"]:not([hidden]),
+.predictions-page,
+.preferences-page {
+  animation: panelFadeIn 0.25s ease-out both;
+}
+
+/* Elevated interactive cards with subtle Radar border glow */
+.platform-card,
+.predictions-metric-card,
+.predictions-empty-card,
+.notification-card {
+  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.platform-card:hover,
+.predictions-metric-card:hover,
+.notification-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(79, 70, 229, 0.42);
+  box-shadow: 0 10px 24px -10px rgba(79, 70, 229, 0.18), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+}
+
+/* Subtle pulsing accent on the active sidebar link */
+aside a.active,
+nav a.active {
+  position: relative;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+aside a.active::before,
+nav a.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 999px;
+  background: #4f46e5;
+  animation: radarPulse 2.4s infinite;
+}
+
+/* Crisp gradient hero polish for main page headers */
+.platform-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #4f46e5;
+}
+
+.platform-eyebrow::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4f46e5;
+  animation: radarPulse 2s infinite;
+}
+
+/* Tactile buttons and pills */
+.platform-tab,
+.predictions-cta,
+.preferences-page form button[type="submit"],
+.notification-card button {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.platform-tab:hover,
+.predictions-cta:hover,
+.preferences-page form button[type="submit"]:hover,
+.notification-card button:hover {
+  transform: translateY(-1px);
+  border-color: rgba(79, 70, 229, 0.55);
+  box-shadow: 0 4px 12px -4px rgba(79, 70, 229, 0.25);
+}
+
+.platform-tab[aria-selected="true"] {
+  background: rgba(79, 70, 229, 0.1);
+  border-color: #4f46e5;
+  color: #4338ca;
+  font-weight: 600;
+}
+
+/* Respect reduced-motion accessibility preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
