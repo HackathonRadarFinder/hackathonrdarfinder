@@ -667,7 +667,7 @@ function LiveInvestorDirectory() {
         const funds = Array.isArray(investor?.funds) ? investor.funds : [];
         return <article className="platform-card" key={investor?.id ?? investor?.name ?? index}>
           <h2>{investor?.id != null
-            ? <Link to={`/investors/live/${investor.id}`}><FieldValue value={investor?.name} /></Link>
+            ? <Link to={`/investors/${investor.id}`}><FieldValue value={investor?.name} /></Link>
             : <FieldValue value={investor?.name} />}</h2>
           <dl><div><dt>Funds</dt><dd>{funds.length
             ? funds.map(fund => fund?.name).filter(Boolean).join(', ') || <UnknownBadge />
@@ -688,7 +688,7 @@ function LiveInvestorDetails() {
   const portfolio = Array.isArray(investor?.portfolio) ? investor.portfolio : [];
 
   return <section className="platform-directory platform-detail">
-    <p><Link to="/investors/live">Back to live investor data</Link></p>
+    <p><Link to="/investors">Back to investors</Link></p>
     <form className="investor-filters" onSubmit={event => { event.preventDefault(); setFilters({ ...draft }); }}>
       <label>Industry<input value={draft.industry} maxLength={255} onChange={event => setDraft({ ...draft, industry: event.target.value })} /></label>
       <label>Country<input value={draft.country} maxLength={255} onChange={event => setDraft({ ...draft, country: event.target.value })} /></label>
@@ -1041,11 +1041,8 @@ export default function LivePlatform() {
           <NavLink to="/internships" title="Internships" onClick={closeNavigationMenus}>
             <CalendarCheck size={19} aria-hidden="true" /><span className="platform-sidebar-label">Internships</span>
           </NavLink>
-          <NavLink to="/investors" title="Investors" onClick={closeNavigationMenus} className={({ isActive }) => isActive && !location.pathname.startsWith('/investors/live') ? 'active' : undefined}>
+          <NavLink to="/investors" title="Investors" onClick={closeNavigationMenus}>
             <HandCoins size={19} aria-hidden="true" /><span className="platform-sidebar-label">Investors</span>
-          </NavLink>
-          <NavLink to="/investors/live" title="Live investors" onClick={closeNavigationMenus}>
-            <ChartNoAxesCombined size={19} aria-hidden="true" /><span className="platform-sidebar-label">Live Investors</span>
           </NavLink>
           <NavLink to="/saved" title="Saved Events" onClick={closeNavigationMenus}>
             <Bookmark size={19} aria-hidden="true" /><span className="platform-sidebar-label">Saved Events</span>
@@ -1095,10 +1092,10 @@ export default function LivePlatform() {
         <Route path="/explore" element={<Explore saved={saved} toggle={toggle} />} />
         <Route path="/event/:id" element={<EventDetails saved={saved} toggle={toggle} />} />
         <Route path="/universities" element={<InstitutionDirectory />} />
-        <Route path="/investors/live" element={<LiveInvestorDirectory key={location.search} />} />
+        <Route path="/investors" element={<LiveInvestorDirectory key={location.search} />} />
+        <Route path="/investors/:id" element={<LiveInvestorDetails />} />
+        <Route path="/investors/live" element={<Navigate to="/investors" replace />} />
         <Route path="/investors/live/:id" element={<LiveInvestorDetails />} />
-        <Route path="/investors" element={<InvestorsDirectory />} />
-        <Route path="/investors/:id" element={<InvestorDetails />} />
         <Route path="/jobs" element={<JobsPortal type="jobs" />} />
         <Route path="/internships" element={<JobsPortal type="internships" />} />
         <Route path="/analytics" element={<PlatformAnalytics />} />
