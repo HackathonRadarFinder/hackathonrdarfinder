@@ -1399,3 +1399,70 @@ main {
     width: 100% !important;
   }
 }
+
+/* =====================================================================
+   Tablet View: Remove blank top gap & prevent sidebar from covering header
+   ===================================================================== */
+@media (max-width: 1024px) {
+  .platform-shell,
+  .platform-app {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    min-height: 100vh !important;
+    padding-top: 0 !important;
+    margin-top: 0 !important;
+  }
+
+  .platform-main,
+  main {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    min-height: 0 !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+
+  /* Keep the top bar pinned cleanly at the top, never pushed down */
+  header,
+  .platform-topbar {
+    position: sticky !important;
+    top: 0 !important;
+    margin-top: 0 !important;
+    z-index: 30 !important;
+  }
+
+  /* Make the sidebar a clean fixed overlay drawer on tablet widths */
+  .platform-sidebar,
+  aside {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    height: 100vh !important;
+    z-index: 50 !important;
+  }
+}
+
+/* Show sidebar close (X) button next to Hackathon Radar on tablet & mobile */
+@media (max-width: 1024px) {
+  .platform-sidebar-heading {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.75rem !important;
+  }
+
+  .platform-sidebar-close {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--border, #e2e8f0) !important;
+    background: var(--surface, #ffffff) !important;
+    cursor: pointer !important;
+  }
+}
