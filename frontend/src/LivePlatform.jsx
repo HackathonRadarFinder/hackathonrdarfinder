@@ -1056,7 +1056,7 @@ export default function LivePlatform() {
             <BrainCircuit size={26} aria-hidden="true" />
             <span className="platform-sidebar-label">Hackathon <strong>Radar</strong></span>
           </Link>
-          <button className="platform-sidebar-close" type="button" aria-label="Close navigation" onClick={closeNavigationAndRestoreFocus}>
+          <button className="platform-sidebar-close" type="button" aria-label="Close navigation" onClick={() => { if (isMobileNavigation) { closeNavigationAndRestoreFocus(); } else { setSidebarCollapsed(true); } }}>
             <X size={20} aria-hidden="true" />
           </button>
         </div>
