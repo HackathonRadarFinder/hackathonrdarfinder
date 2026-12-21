@@ -59,7 +59,7 @@ def _hackathon_source(db, q, keyword):
         rows = (
             db.query(Hackathon)
             .filter(*conditions)
-            .order_by(Hackathon.start_date.desc().nulls_last(), Hackathon.last_seen_at.desc().nulls_last(), Hackathon.id.desc())
+            .order_by(_sort_key(Hackathon.title), Hackathon.id)
             .limit(limit)
         )
         return [
