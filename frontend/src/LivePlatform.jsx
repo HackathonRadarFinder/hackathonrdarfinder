@@ -551,10 +551,10 @@ function Preferences() {
     try { await api.readNotification(id); notifications.retry(); }
     catch (error) { setMessage(error.message); }
   }
-  return <section><h1>Preferences and notifications</h1><p>Manage your interests and in-app notifications.</p>
+  return <section className="preferences-page"><div className="preferences-header"><h1>Preferences and notifications</h1><p className="platform-muted">Manage your interests and in-app notifications.</p></div>
     {!user && <Link to="/login">Sign in to manage preferences</Link>}
     {user && <>
-      <div className="platform-tabs" role="tablist" aria-label="Preference categories">
+      <div className="platform-tabs preferences-tabs" role="tablist" aria-label="Preference categories">
         <button role="tab" id="pref-tab-hackathons" className="platform-tab" aria-selected={activeTab === 'hackathons'} aria-controls="pref-panel-hackathons" onClick={() => setActiveTab('hackathons')}>
           Hackathons
         </button>
@@ -568,16 +568,32 @@ function Preferences() {
       <div role="tabpanel" id="pref-panel-hackathons" aria-labelledby="pref-tab-hackathons" hidden={activeTab !== 'hackathons'}>
         <Personalization key={user.id} />
         {message && <p role="status">{message}</p>}
-        <h2>Account notifications</h2><Feedback resource={notifications} />
-        {notifications.data?.length === 0 && <p>No account notifications yet.</p>}
-        {notifications.data?.map(row => <article className="platform-card" key={row.id}><h3>{row.title}</h3><p>{row.message}</p>
-          {row.is_read ? <small>Read</small> : <button onClick={() => markRead(row.id)}>Mark as read</button>}</article>)}
+        <div className="notifications-section">
+          <h2>Account notifications</h2>
+          <Feedback resource={notifications} />
+          {notifications.data?.length === 0 && <p className="platform-muted">No account notifications yet.</p>}
+          <div className="notifications-list">
+            {notifications.data?.map(row => (
+              <article className="platform-card notification-card" key={row.id}>
+                <div className="notification-card-body">
+                  <h3>{row.title}</h3>
+                  <p className="platform-muted">{row.message}</p>
+                </div>
+                <div className="notification-card-action">
+                  {row.is_read
+                    ? <span className="notification-read-badge">Read</span>
+                    : <button type="button" onClick={() => markRead(row.id)}>Mark as read</button>}
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
       </div>
       <div role="tabpanel" id="pref-panel-jobs" aria-labelledby="pref-tab-jobs" hidden={activeTab !== 'jobs'}>
-        <section aria-label="Job preferences">
+        <section className="preferences-card" aria-label="Job preferences">
           <h2>Career & Internship Preferences</h2>
           <p className="platform-muted">Configure role types, preferred locations, and hiring alerts for engineering jobs and internships.</p>
-          <form onSubmit={e => { e.preventDefault(); setMessage('Job preferences saved.'); }}>
+          <form onSubmit={e => { e.preventDefault(); setMessage('Job preferences saved.'); }} className="preferences-form">
             <label>Target roles (e.g. Frontend, Fullstack, AI/ML)<input placeholder="Frontend Developer, ML Engineer" /></label>
             <label>Work arrangement
               <select defaultValue="all">
@@ -594,10 +610,10 @@ function Preferences() {
         </section>
       </div>
       <div role="tabpanel" id="pref-panel-investors" aria-labelledby="pref-tab-investors" hidden={activeTab !== 'investors'}>
-        <section aria-label="Investor preferences">
+        <section className="preferences-card" aria-label="Investor preferences">
           <h2>Investor & Fundraising Preferences</h2>
           <p className="platform-muted">Specify startup stage and funding interests to receive curated investor matchmaking opportunities.</p>
-          <form onSubmit={e => { e.preventDefault(); setMessage('Investor preferences saved.'); }}>
+          <form onSubmit={e => { e.preventDefault(); setMessage('Investor preferences saved.'); }} className="preferences-form">
             <label>Stage focus
               <select defaultValue="seed">
                 <option value="pre_seed">Pre-Seed / Idea</option>
