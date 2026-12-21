@@ -380,9 +380,29 @@ function Admin() {
 function Predictions() {
   const resource = useResource(api.predictions);
   const readiness = useResource(api.predictionReadiness);
-  return <section><h1>Predictions</h1><p>Prediction - not officially announced. Only forecasts from an approved, calibrated model meeting the public confidence policy appear here. Organizer dates may change.</p>
+  return <section className="predictions-page">
+    <div className="predictions-header">
+      <span className="platform-eyebrow">Forecasting &amp; readiness</span>
+      <h1>Predictions</h1>
+      <p className="platform-muted">Prediction - not officially announced. Only forecasts from an approved, calibrated model meeting the public confidence policy appear here. Organizer dates may change.</p>
+    </div>
     <Feedback resource={resource} /><Feedback resource={readiness} />
-    {readiness.data && <p aria-label="Prediction data readiness">{readiness.data.reviewed_editions} reviewed event editions; {readiness.data.recurring_series} recurring series. {readiness.data.reason}</p>}
+    {readiness.data && (
+      <div className="predictions-metrics" aria-label="Prediction data readiness">
+        <div className="predictions-metric-card">
+          <span className="predictions-metric-label">Reviewed event editions</span>
+          <span className="predictions-metric-value">{readiness.data.reviewed_editions}</span>
+        </div>
+        <div className="predictions-metric-card">
+          <span className="predictions-metric-label">Recurring series</span>
+          <span className="predictions-metric-value">{readiness.data.recurring_series}</span>
+        </div>
+        <div className="predictions-metric-card">
+          <span className="predictions-metric-label">Model status</span>
+          <span className="predictions-metric-badge">{resource.data?.length ? 'Published' : 'Uncalibrated'}</span>
+        </div>
+      </div>
+    )}
     <div className="platform-grid">{resource.data?.map(row => <article className="platform-card" key={row.organization_id}>
       <h2>{row.organization}</h2><p>Prediction - not officially announced</p>
       <p>{row.window ? `${row.window.start} to ${row.window.end}` : 'No supported date window'}</p>
@@ -391,7 +411,15 @@ function Predictions() {
       {row.evidence?.length > 0 && <details><summary>Historical source evidence (latest 10 records)</summary><ul>{row.evidence.map((item, index) =>
         <li key={`${item.date}-${index}`}>{item.date}: {safeEventUrl(item.url) ? <a href={safeEventUrl(item.url)} target="_blank" rel="noopener noreferrer">{item.title}</a> : item.title}</li>)}</ul></details>}
     </article>)}</div>
-    {resource.data?.length === 0 && <p>No eligible public predictions. The current baseline is uncalibrated; insufficient or sub-threshold forecasts remain internal for evaluation. Confirmed events are still available in Explore.</p>}</section>;
+    {resource.data?.length === 0 && (
+      <div className="predictions-empty-card">
+        <h2>No eligible public predictions yet</h2>
+        {readiness.data?.reason && <p className="platform-muted">{readiness.data.reason}</p>}
+        <p className="platform-muted">The current baseline is uncalibrated; insufficient or sub-threshold forecasts remain internal for evaluation.</p>
+        <Link className="predictions-cta" to="/explore">Browse verified events in Explore</Link>
+      </div>
+    )}
+  </section>;
 }
 
 function ProfileEditor() {
