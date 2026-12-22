@@ -40,7 +40,32 @@ from app.core.utils import generate_request_id
 configure_logging()
 logger = get_logger(__name__)
 
-app = FastAPI(
+import asyncio
+import contextlib
+import logging
+
+_jobs_logger = logging.getLogger(__name__)
+
+async def _hourly_jobs_ingestion_loop():
+    from workers.ingest_jobs import execute_once
+    while True:
+        try:
+            await asyncio.to_thread(execute_once)
+        except Exception as exc:
+            _jobs_logger.exception("Hourly jobs ingestion failed: %s", exc)
+        await asyncio.sleep(3600)
+
+@contextlib.asynccontextmanager
+async def _lifespan(app):
+    task = asyncio.create_task(_hourly_jobs_ingestion_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+app = FastAPI(lifespan=_lifespan,
     title=settings.APP_NAME,
     description="Backend API for Hackathon Radar Finder",
     version=settings.APP_VERSION,
