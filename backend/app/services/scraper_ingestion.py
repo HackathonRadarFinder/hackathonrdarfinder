@@ -1,4 +1,4 @@
-"""Explicit, offline normalization and ingestion. Never opens or commits a database.
+﻿"""Explicit, offline normalization and ingestion. Never opens or commits a database.
 
 v4.1 automated quality gate (DAT-01 / HAC-03)
 ---------------------------------------------
@@ -392,6 +392,19 @@ def normalize_unstop_collection(record: dict, *, now: datetime | None = None) ->
 
 
 # --------------------------------------------------------------------------- staging
+def _derive_lifecycle_state(start_date, end_date, registration_deadline):
+    now = datetime.utcnow()
+    if end_date is not None and end_date < now:
+        return "completed"
+    if start_date is not None:
+        if start_date > now:
+            return "upcoming"
+        if end_date is None or end_date >= now:
+            return "active"
+    if registration_deadline is not None and registration_deadline >= now:
+        return "upcoming"
+    return None
+
 def _as_datetime(value) -> datetime | None:
     """Parse to a naive UTC datetime; anything unusable or implausible becomes None."""
     parsed, problem = _naive_utc(value)
@@ -532,6 +545,12 @@ def _store_unpublished(db: Session, rejections: list[Rejection], provenance: Pro
                     start_date=_as_datetime(candidate.get("start_date")),
                     end_date=_as_datetime(candidate.get("end_date")),
                     registration_deadline=_as_datetime(candidate.get("registration_deadline")),
+                    lifecycle_state=_derive_lifecycle_state(
+                        _as_datetime(candidate.get("start_date")),
+                        _as_datetime(candidate.get("end_date")),
+                        _as_datetime(candidate.get("registration_deadline")),
+                    ),
+                    category=_short(candidate.get("category"), 50),
                     location=_short(candidate.get("location"), 255),
                     mode=_short(candidate.get("mode"), 50),
                     prize=_short(candidate.get("prize"), 255),
@@ -583,3 +602,4 @@ def publish_qualified(
         result.unpublished_stored = _store_unpublished(db, normalized.rejections, normalized.provenance)
     result.unpublished.sort(key=lambda r: (r.index is None, r.index))
     return result
+

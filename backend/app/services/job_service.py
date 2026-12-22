@@ -85,12 +85,24 @@ def list_listings(db: Session, kind: str, params: JobListParams, *, archive: boo
     posted = func.coalesce(Job.posted_at, Job.first_published_at)
     clauses = [Job.job_type.in_((job_type,) if job_type else KIND_TYPES[kind]),
                _archive_clause(now, getattr(params, "reason", None)) if archive else _active_clause(now)]
-    if params.fresher_only:
+    if params.fresher_only and params.experience not in ("1-3", "3-5", "5+", "5"):
         clauses.append(_fresher_clause())
     if params.role:
         clauses.append(Job.title.icontains(params.role, autoescape=True))
     if params.remote_mode:
         clauses.append(Job.remote_mode == params.remote_mode)
+    if params.experience:
+        exp = params.experience.strip().lower()
+        if exp == "fresher":
+            clauses.append(or_(Job.experience_min_years.is_(None), Job.experience_min_years == 0))
+        elif exp == "0-1":
+            clauses.append(and_(Job.experience_min_years.is_not(None), Job.experience_min_years <= 1))
+        elif exp == "1-3":
+            clauses.append(and_(Job.experience_min_years.is_not(None), Job.experience_min_years >= 1, Job.experience_min_years <= 3))
+        elif exp == "3-5":
+            clauses.append(and_(Job.experience_min_years.is_not(None), Job.experience_min_years >= 3, Job.experience_min_years <= 5))
+        elif exp in ("5+", "5"):
+            clauses.append(and_(Job.experience_min_years.is_not(None), Job.experience_min_years >= 5))
     if params.location:
         clauses.append(or_(*(column.icontains(params.location, autoescape=True)
                              for column in (Job.location_text, Job.city, Job.country))))

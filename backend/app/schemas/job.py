@@ -91,6 +91,7 @@ class JobListParams(BaseModel):
         description="Repeat the parameter or comma-separate, e.g. skills=python,sql.")
     skills_match: Literal["any", "all"] = "any"
     remote_mode: RemoteMode | None = None
+    experience: str | None = None
     location: FilterText | None = Field(default=None, description="Part of the location text, city or country.")
     country: FilterText | None = None
     employer: FilterText | None = Field(default=None, description="Case-insensitive part of the employer name.")

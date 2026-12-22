@@ -1464,3 +1464,69 @@ main {
     cursor: pointer !important;
   }
 }
+
+
+/* Equal-height Explore event cards with aligned bottom actions */
+.platform-grid,
+.events-grid {
+  align-items: stretch;
+}
+
+.platform-card,
+.event-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.platform-card-actions,
+.event-card-actions,
+.platform-card > div:last-child,
+.event-card > div:last-child {
+  margin-top: auto;
+}
+
+
+/* Keep Report an issue button compact and inline next to View details */
+.platform-card button,
+.event-card button {
+  width: auto !important;
+  align-self: flex-start;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.75rem;
+}
+
+.platform-card > div:last-child,
+.event-card > div:last-child {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+
+/* Explicit LivePlatform card footer row */
+.platform-card-actions {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px;
+  margin-top: auto !important;
+  padding-top: 12px;
+  width: 100%;
+}
+
+.platform-card-actions .platform-action {
+  margin: 0 !important;
+}
+
+.platform-card-actions button {
+  margin: 0 0 0 auto !important;
+  width: auto !important;
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border-radius: 8px;
+}

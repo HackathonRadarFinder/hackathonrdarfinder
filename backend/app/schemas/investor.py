@@ -47,6 +47,16 @@ class InvestorResponse(BaseModel):
     id: int
     name: str
     funds: list[FundResponse] = Field(default_factory=list)
+    city: str | None = None
+    country: str | None = None
+    website: str | None = None
+    industries: list[str] = Field(default_factory=list)
+    stages: list[str] = Field(default_factory=list)
+
+    @field_validator("industries", "stages", mode="before")
+    @classmethod
+    def _none_to_empty_list(cls, v):
+        return [] if v is None else v
 
 
 class InvestorDetailResponse(InvestorResponse):

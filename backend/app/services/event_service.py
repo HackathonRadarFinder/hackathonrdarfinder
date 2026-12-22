@@ -479,8 +479,9 @@ def get_event_page(db: Session, query: EventListParams):
               'start_date': Hackathon.start_date, 'deadline': Hackathon.registration_deadline}.get(query.sort or 'id', Hackathon.id)
     if query.sort == 'latest':
         ordering = [
-            Hackathon.start_date.desc().nulls_last(),
             Hackathon.last_seen_at.desc().nulls_last(),
+            Hackathon.scraped_at.desc().nulls_last(),
+            Hackathon.start_date.desc().nulls_last(),
             Hackathon.id.desc(),
         ]
     elif query.sort != 'id':
