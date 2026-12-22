@@ -1,4 +1,4 @@
-"""INT-05: read-only platform analytics.
+﻿"""INT-05: read-only platform analytics.
 
 Tables/columns added later by the v4.1 migrations (jobs, hackathons.category)
 are detected at run time. If they are missing the metric is reported as
@@ -64,6 +64,8 @@ def _live_filter(columns: set[str]) -> str:
         parts.append("(end_date IS NULL OR end_date >= :now)")
     if "status" in columns:
         parts.append("(status IS NULL OR status != 'cancelled')")
+    if "lifecycle_state" in columns:
+        parts.append("(lifecycle_state IS NULL OR lifecycle_state NOT IN ('completed', 'cancelled'))")
     return " AND ".join(parts) or "1=1"
 
 
@@ -137,7 +139,7 @@ def get_analytics_summary(db: Session) -> dict:
         total, upcoming, latest, last_24h, last_7d = db.execute(
             select(
                 func.count(),
-                func.coalesce(func.sum(case((Hackathon.start_date >= now, 1), else_=0)), 0),
+                func.coalesce(func.sum(case(((Hackathon.start_date >= now) | ((Hackathon.start_date.is_(None)) & (Hackathon.registration_deadline >= now)), 1), else_=0)), 0),
                 func.max(Hackathon.scraped_at),
                 func.coalesce(func.sum(case((Hackathon.scraped_at >= now - timedelta(hours=24), 1), else_=0)), 0),
                 func.coalesce(func.sum(case((Hackathon.scraped_at >= now - timedelta(days=7), 1), else_=0)), 0),
@@ -167,3 +169,5 @@ def get_analytics_summary(db: Session) -> dict:
             "ingest_runs_status": ingest_status,
         },
     }
+
+

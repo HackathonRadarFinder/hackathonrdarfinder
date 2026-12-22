@@ -26,6 +26,8 @@ export default function JobsPortal({ type = 'jobs' }) {
   }));
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
     const [reporting, setReporting] = useState(null);
@@ -49,10 +51,11 @@ const filters = filterState.query === query
       location: filters.location,
       remoteMode: filters.remoteMode,
       skills: skillsList,
+      experience: filters.experience,
       postedWithinDays: filters.postedWithinDays,
       employer: filters.employer,
-      page: 1,
-      pageSize: 20,
+      page,
+      pageSize,
     };
 
     const fetchListings = isInternship ? api.internships : api.jobs;
@@ -82,6 +85,7 @@ const filters = filterState.query === query
     filters.location,
     filters.remoteMode,
     filters.skills,
+    filters.experience,
     filters.postedWithinDays,
     filters.employer,
   ]);
@@ -244,7 +248,7 @@ const filters = filterState.query === query
                         <span className="job-employer">{job.employer}</span>
                         <h3>{job.title}</h3>
                       </div>
-                      {job.remote_mode && <span className="job-badge">{job.remote_mode}</span>}
+                      {job.remote_mode && <span className={`job-badge job-badge-${String(job.remote_mode).toLowerCase()}`}>{job.remote_mode}</span>}
                     </div>
 
                     <div className="job-meta">
@@ -252,6 +256,10 @@ const filters = filterState.query === query
                       {job.compensation && <span> • {job.compensation}</span>}
                       {job.eligibility && <span> • {job.eligibility}</span>}
                     </div>
+
+                    {(job.description || job.summary) && (
+                      <p className="job-description">{job.description || job.summary}</p>
+                    )}
 
                     {Array.isArray(job.skills) && job.skills.length > 0 && (
                       <div className="job-skills">
@@ -261,20 +269,51 @@ const filters = filterState.query === query
                       </div>
                     )}
 
-                  {applyHref && (
-                      <a
-                        className="job-apply-link"
-                        href={applyHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                    <div className="job-card-actions">
+                      {applyHref ? (
+                        <a
+                          className="job-apply-link"
+                          href={applyHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Apply →
+                        </a>
+                      ) : <span />}
+                      <button
+                        type="button"
+                        className="job-report-btn"
+                        onClick={() => setReporting(job)}
                       >
-                        Apply →
-                      </a>
-                    )}
-                 <button type="button" style={{ marginLeft: '0.75rem', marginTop: '0.5rem', fontSize: '0.8rem', padding: '0.2rem 0.5rem' }} onClick={() => setReporting(job)}>Report an issue</button>                     
+                        Report an issue
+                      </button>
+                    </div>
                   </article>
                 );
               })}
+            </div>
+          )}
+          {!loading && total > pageSize && (
+            <div className="jobs-pagination">
+              <button
+                type="button"
+                className="jobs-page-btn"
+                disabled={page <= 1}
+                onClick={() => { setPage(p => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+              >
+                ← Previous
+              </button>
+              <span className="jobs-page-info">
+                Page {page} of {Math.ceil(total / pageSize)} · {total} total
+              </span>
+              <button
+                type="button"
+                className="jobs-page-btn"
+                disabled={page >= Math.ceil(total / pageSize)}
+                onClick={() => { setPage(p => Math.min(Math.ceil(total / pageSize), p + 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+              >
+                Next →
+              </button>
             </div>
           )}
         </div>

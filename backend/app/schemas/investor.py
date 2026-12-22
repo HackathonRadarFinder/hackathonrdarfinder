@@ -47,6 +47,11 @@ class InvestorResponse(BaseModel):
     id: int
     name: str
     funds: list[FundResponse] = Field(default_factory=list)
+    city: str | None = None
+    country: str | None = None
+    website: str | None = None
+    industries: list[str] = Field(default_factory=list)
+    stages: list[str] = Field(default_factory=list)
 
 
 class InvestorDetailResponse(InvestorResponse):

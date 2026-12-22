@@ -65,8 +65,10 @@ export function EventCard({ event, saved, toggle, organization }) {
       <div><dt>Starts</dt><dd><FieldValue value={date(event.start_date, event.description?.includes('Date precision: day'))} /></dd></div><div><dt>Prize</dt><dd><FieldValue value={event.prize} /></dd></div></dl>
     <small>Last source update: {date(event.scraped_at)}</small>
     <ProviderCredit acquisition={event.acquisition} />
+    <div className="platform-card-actions">
     <Link className="platform-action" to={`/event/${event.id}`}>View details →</Link>
         <button type="button" onClick={() => setReportOpen(true)}>Report an issue</button>
+    </div>
     <ReportIssueModal open={reportOpen} onClose={closeReport} listingType="hackathon" listingId={event.id} listingName={event.title} />
   </article>;
 }
@@ -696,13 +698,40 @@ function LiveInvestorDirectory() {
     <div className="platform-grid">
       {matchingInvestors.map((investor, index) => {
         const funds = Array.isArray(investor?.funds) ? investor.funds : [];
-        return <article className="platform-card" key={investor?.id ?? investor?.name ?? index}>
-          <h2>{investor?.id != null
-            ? <Link to={`/investors/${investor.id}`}><FieldValue value={investor?.name} /></Link>
-            : <FieldValue value={investor?.name} />}</h2>
-          <dl><div><dt>Funds</dt><dd>{funds.length
-            ? funds.map(fund => fund?.name).filter(Boolean).join(', ') || <UnknownBadge />
-            : <UnknownBadge />}</dd></div></dl>
+        const fundText = funds.map(fund => fund?.name).filter(Boolean).join(', ');
+        const location = [investor?.city, investor?.country].filter(Boolean).join(', ');
+        const stages = Array.isArray(investor?.stages) ? investor.stages : [];
+        const industries = Array.isArray(investor?.industries) ? investor.industries : [];
+        return <article className="platform-card investor-live-card" key={investor?.id ?? investor?.name ?? index}>
+          <div className="investor-card-head">
+            <div>
+              {fundText && <span className="investor-fund-label">{fundText}</span>}
+              <h2>{investor?.id != null
+                ? <Link to={`/investors/${investor.id}`}><FieldValue value={investor?.name} /></Link>
+                : <FieldValue value={investor?.name} />}</h2>
+            </div>
+            {location && <span className="investor-location-pill">{location}</span>}
+          </div>
+          {stages.length > 0 && (
+            <div className="investor-chips">
+              {stages.map((stage, i) => <span key={i} className="investor-stage-chip">{stage}</span>)}
+            </div>
+          )}
+          {industries.length > 0 && (
+            <div className="investor-chips">
+              {industries.map((ind, i) => <span key={i} className="investor-industry-chip">{ind}</span>)}
+            </div>
+          )}
+          <div className="investor-card-footer">
+            {investor?.id != null
+              ? <Link className="investor-profile-btn" to={`/investors/${investor.id}`}>View profile →</Link>
+              : <span />}
+            {investor?.website && (
+              <a className="investor-website-btn" href={investor.website} target="_blank" rel="noreferrer">
+                Website ↗
+              </a>
+            )}
+          </div>
         </article>;
       })}
     </div>
@@ -1128,8 +1157,8 @@ export default function LivePlatform() {
         <Route path="/investors/:id" element={<LiveInvestorDetails />} />
         <Route path="/investors/live" element={<Navigate to="/investors" replace />} />
         <Route path="/investors/live/:id" element={<LiveInvestorDetails />} />
-        <Route path="/jobs" element={<JobsPortal type="jobs" />} />
-        <Route path="/internships" element={<JobsPortal type="internships" />} />
+        <Route path="/jobs" element={<JobsPortal key="jobs" type="jobs" />} />
+        <Route path="/internships" element={<JobsPortal key="internships" type="internships" />} />
         <Route path="/analytics" element={<PlatformAnalytics />} />
         <Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} />
         <Route path="/login" element={<Login />} />

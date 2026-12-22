@@ -165,6 +165,7 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       if (filters.location?.trim()) params.set('location', filters.location.trim());
       if (filters.remoteMode) params.set('remote_mode', filters.remoteMode);
       if (filters.skills?.length) params.set('skills', filters.skills.join(','));
+      if (filters.experience) params.set('experience', filters.experience);
       if (filters.postedWithinDays) params.set('posted_within_days', String(filters.postedWithinDays));
       if (filters.employer?.trim()) params.set('employer', filters.employer.trim());
 
@@ -184,6 +185,7 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
       if (filters.location?.trim()) params.set('location', filters.location.trim());
       if (filters.remoteMode) params.set('remote_mode', filters.remoteMode);
       if (filters.skills?.length) params.set('skills', filters.skills.join(','));
+      if (filters.experience) params.set('experience', filters.experience);
       if (filters.postedWithinDays) params.set('posted_within_days', String(filters.postedWithinDays));
       if (filters.employer?.trim()) params.set('employer', filters.employer.trim());
 
