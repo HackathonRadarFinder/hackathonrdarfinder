@@ -1157,7 +1157,7 @@ export default function LivePlatform() {
         <Route path="/investors/:id" element={<LiveInvestorDetails />} />
         <Route path="/investors/live" element={<Navigate to="/investors" replace />} />
         <Route path="/investors/live/:id" element={<LiveInvestorDetails />} />
-        <Route path="/jobs" element={<JobsPortal key="jobs" type="jobs" />} />
+        <Route path="/jobs" element={<JobsPortal type="jobs" />} />
         <Route path="/internships" element={<JobsPortal key="internships" type="internships" />} />
         <Route path="/analytics" element={<PlatformAnalytics />} />
         <Route path="/saved" element={<Bookmarks saved={saved} toggle={toggle} />} />

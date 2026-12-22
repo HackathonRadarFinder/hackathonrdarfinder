@@ -53,6 +53,11 @@ class InvestorResponse(BaseModel):
     industries: list[str] = Field(default_factory=list)
     stages: list[str] = Field(default_factory=list)
 
+    @field_validator("industries", "stages", mode="before")
+    @classmethod
+    def _none_to_empty_list(cls, v):
+        return [] if v is None else v
+
 
 class InvestorDetailResponse(InvestorResponse):
     portfolio: list[InvestmentResponse] = Field(default_factory=list)
