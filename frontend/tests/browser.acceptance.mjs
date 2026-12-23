@@ -34,10 +34,10 @@ try {
     assert.deepEqual(failures, [], `Accessibility failures: ${label}`);
   }
   async function navigate(name) {
-    const menu = page.getByRole('button', { name: 'Menu', exact: true });
+    const menu = page.getByRole('button', { name: 'Open navigation', exact: true });
     if (await menu.isVisible() && await menu.getAttribute('aria-expanded') === 'false') await menu.click();
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name, exact: true }).click();
-    if (await menu.isVisible()) await page.locator('.platform-menu[aria-expanded="false"]').waitFor();
+    if (await menu.isVisible()) await page.locator('.platform-sidebar-toggle[aria-expanded="false"]').waitFor();
     await page.waitForLoadState('networkidle');
   }
   async function theme(name, dark) {
@@ -50,7 +50,7 @@ try {
   }
   for (const width of (process.argv.includes('--journey-only') ? [] : [320, 390, 768, 1440])) {
     await page.setViewportSize({ width, height: 900 });
-    for (const path of ['/explore', '/login', '/register', '/predictions']) {
+    for (const path of ['/explore', '/jobs', '/internships', '/login', '/register', '/predictions']) {
       await page.goto(`${base}${path}`);
       await page.getByRole('main').waitFor();
       await page.waitForLoadState('networkidle');
@@ -61,6 +61,56 @@ try {
       await page.screenshot({ path: resolve(artifactDir, `${width}-${path.slice(1)}.png`), fullPage: true });
     }
   }
+  await page.route('**/api/events/**', route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ data: [{ id: 901, title: 'Unknown' }], total: 1, page: 1, page_size: 5 }),
+  }));
+  await page.route('**/api/institutions**', route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ data: [{ id: 902, name: 'Unknown' }], total: 1, page: 1, page_size: 5 }),
+  }));
+  await page.route('**/api/investors**', route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ data: [{ id: 903, name: 'Unknown', funds: [] }] }),
+  }));
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(`${base}/explore`);
+  const themeToggle = page.getByRole('button', { name: 'Use dark theme', exact: true });
+  await themeToggle.evaluate(element => element.focus({ focusVisible: true }));
+  const themeFocus = await themeToggle.evaluate(element => ({
+    style: getComputedStyle(element).outlineStyle,
+    width: getComputedStyle(element).outlineWidth,
+  }));
+  assert.notEqual(themeFocus.style, 'none');
+  assert.ok(parseFloat(themeFocus.width) >= 3);
+  await page.keyboard.press('Enter');
+  await page.locator('.platform.platform-dark').waitFor();
+  passed('Keyboard focus indicator and theme activation');
+  const globalSearch = page.getByRole('searchbox', {
+    name: 'Search events, universities, jobs, internships, and investors',
+  });
+  await globalSearch.focus();
+  await page.keyboard.type('Unknown');
+  await page.getByRole('region', { name: 'Search results' }).waitFor();
+  await page.locator('.global-search-dropdown .platform-unknown-badge').first().waitFor();
+  assert.ok(await page.locator('.global-search-dropdown .platform-unknown-badge').count() >= 3);
+  await accessible('Dark theme global search results and unknown values');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('junior jobs');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(url => url.pathname === '/jobs' && url.searchParams.get('q') === 'junior jobs');
+  await page.getByRole('heading', { name: 'Jobs', exact: true }).waitFor();
+  await page.getByText('Search requested: junior jobs', { exact: false }).waitFor();
+  passed('Keyboard search submits a job query and preserves it on the destination');
+  await globalSearch.focus();
+  await page.keyboard.type('product internship');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(url => url.pathname === '/internships' && url.searchParams.get('q') === 'product internship');
+  await page.getByRole('heading', { name: 'Internships', exact: true }).waitFor();
+  passed('Keyboard search submits an internship query and preserves it on the destination');
+  await page.unroute('**/api/events/**');
+  await page.unroute('**/api/institutions**');
+  await page.unroute('**/api/investors**');
   await page.goto(`${base}/login`);
   await page.getByRole('button', { name: 'Sign In to Radar', exact: true }).click();
   await page.getByText('Email address is required.', { exact: true }).waitFor();
@@ -116,7 +166,7 @@ try {
   await read.first().click();
   await page.getByText('Read', { exact: true }).first().waitFor();
   passed('Email controls absent; persistent in-app notification read state');
-  await navigate('Admin');
+  await page.goto(`${base}/admin`);
   await page.getByRole('alert').waitFor();
   assert.equal(await page.getByRole('table').count(), 0, 'Ordinary account must never see admin data');
   passed('Ordinary account admin denial');
@@ -143,14 +193,14 @@ try {
   passed('Saved events and in-app notifications persist across login sessions');
   await page.setViewportSize({ width: 320, height: 900 });
   await navigate('Explore');
-  assert.equal(await page.getByRole('button', { name: 'Menu', exact: true }).getAttribute('aria-expanded'), 'false');
-  await page.getByRole('button', { name: 'Menu', exact: true }).focus();
+  assert.equal(await page.getByRole('button', { name: 'Open navigation', exact: true }).getAttribute('aria-expanded'), 'false');
+  await page.getByRole('button', { name: 'Open navigation', exact: true }).focus();
   await page.keyboard.press('Enter');
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Predictions', exact: true }).focus();
   await page.keyboard.press('Enter');
   await page.getByRole('heading', { name: 'Predictions', exact: true }).waitFor();
-  await page.locator('.platform-menu[aria-expanded="false"]').waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Menu', exact: true }).getAttribute('aria-expanded'), 'false');
+  await page.locator('.platform-sidebar-toggle[aria-expanded="false"]').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Open navigation', exact: true }).getAttribute('aria-expanded'), 'false');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'platform-content');
   await accessible('Authenticated mobile predictions and keyboard navigation');
   passed('Mobile menu keyboard activation, route closure and content focus');
