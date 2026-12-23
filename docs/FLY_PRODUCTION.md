@@ -1,3 +1,5 @@
+﻿> **Status (December 23, 2026): Superseded by Railway.** Production is live on Railway (`Frontend`, `Backend`, and private `Postgres`) at https://frontend-production-b0c70db6.up.railway.app. This Fly.io runbook is retained for historical reference only. See the [root README](../README.md) for current Railway deployment commands.
+
 # Fly.io-only production deployment
 
 Target architecture:
@@ -139,3 +141,4 @@ If the frontend proxy fails, check the Fly backend URL, DNS, and Nginx logs;
 do not move to another hosting provider automatically.
 
 Fly docs: https://fly.io/docs/mpg/ and https://fly.io/docs/about/pricing/
+
