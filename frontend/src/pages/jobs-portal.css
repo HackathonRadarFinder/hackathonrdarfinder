@@ -728,3 +728,53 @@
   border-color: rgba(79, 70, 229, 0.42);
   box-shadow: 0 10px 24px -10px rgba(79, 70, 229, 0.18), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
 }
+
+/* Dark-mode contrast overrides */
+.platform-dark .job-card {
+  background: var(--bg-card, #151b2b);
+  border-color: var(--border, #394256);
+  color: var(--text-main, #f1f5f9);
+}
+
+.platform-dark .job-card h3 {
+  color: var(--text-main, #f1f5f9);
+}
+
+.platform-dark .job-employer {
+  color: var(--accent, #a5b4fc);
+}
+
+.platform-dark .job-meta,
+.platform-dark .job-description {
+  color: var(--text-muted, #cbd5e1);
+}
+
+.platform-dark .job-skill-tag {
+  background: #1e293b;
+  color: #e2e8f0;
+  border-color: #475569;
+}
+
+.platform-dark .job-badge,
+.platform-dark .job-badge-remote,
+.platform-dark .job-badge-hybrid,
+.platform-dark .job-badge-onsite {
+  background: #312e81;
+  color: #e0e7ff;
+  border-color: #4f46e5;
+}
+
+.platform-dark .job-report-btn {
+  background: #1e293b;
+  color: #f1f5f9;
+  border-color: #475569;
+}
+
+.platform-dark .job-report-btn:hover {
+  background: #334155;
+}
+
+.platform-dark .job-page-info,
+.platform-dark .jobs-message {
+  color: var(--text-muted, #cbd5e1);
+}
