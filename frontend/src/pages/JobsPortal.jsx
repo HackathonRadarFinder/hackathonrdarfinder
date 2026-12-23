@@ -27,15 +27,31 @@ export default function JobsPortal({ type = 'jobs' }) {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  useEffect(() => {
+    setPage(1);
+  }, [type, query]);
   const pageSize = 20;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
     const [reporting, setReporting] = useState(null);
+  const [selectedJob, setSelectedJob] = useState(null);
   const closeReport = useCallback(() => setReporting(null), []);
 
 const filters = filterState.query === query
   ? filterState.values
   : { ...filterState.values, role: query };
+  useEffect(() => {
+    setPage(1);
+  }, [
+    filters.role,
+    filters.location,
+    filters.remoteMode,
+    filters.skills,
+    filters.experience,
+    filters.postedWithinDays,
+    filters.employer,
+  ]);
+
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -270,16 +286,25 @@ const filters = filterState.query === query
                     )}
 
                     <div className="job-card-actions">
-                      {applyHref ? (
-                        <a
-                          className="job-apply-link"
-                          href={applyHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          className="job-report-btn"
+                          onClick={() => setSelectedJob(job)}
                         >
-                          Apply →
-                        </a>
-                      ) : <span />}
+                          View details
+                        </button>
+                        {applyHref ? (
+                          <a
+                            className="job-apply-link"
+                            href={applyHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Apply →
+                          </a>
+                        ) : null}
+                      </div>
                       <button
                         type="button"
                         className="job-report-btn"
@@ -317,7 +342,77 @@ const filters = filterState.query === query
             </div>
           )}
         </div>
-      </div>
+      
+      {selectedJob && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="job-detail-title"
+          onClick={() => setSelectedJob(null)}
+          style={{
+            position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            padding: '1rem', zIndex: 1000
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              background: '#fff', color: '#0f172a', borderRadius: '12px',
+              maxWidth: '640px', width: '100%', maxHeight: '85vh', overflowY: 'auto',
+              padding: '1.5rem', boxShadow: '0 20px 50px rgba(0,0,0,0.25)'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
+              <div>
+                <span className="job-employer">{selectedJob.employer}</span>
+                <h2 id="job-detail-title" style={{ margin: '0.25rem 0' }}>{selectedJob.title}</h2>
+              </div>
+              <button type="button" className="job-report-btn" onClick={() => setSelectedJob(null)}>
+                Close ✕
+              </button>
+            </div>
+            <div className="job-meta" style={{ margin: '0.75rem 0' }}>
+              <span>{selectedJob.location || 'Location unknown'}</span>
+              {selectedJob.remote_mode && <span> • {selectedJob.remote_mode}</span>}
+              {selectedJob.compensation && <span> • {selectedJob.compensation}</span>}
+              {selectedJob.eligibility && <span> • {selectedJob.eligibility}</span>}
+            </div>
+            {(selectedJob.description || selectedJob.summary) && (
+              <p style={{ lineHeight: 1.6, whiteSpace: 'pre-line', margin: '1rem 0' }}>
+                {selectedJob.description || selectedJob.summary}
+              </p>
+            )}
+            {Array.isArray(selectedJob.skills) && selectedJob.skills.length > 0 && (
+              <div className="job-skills" style={{ margin: '1rem 0' }}>
+                {selectedJob.skills.map(skill => (
+                  <span key={skill} className="job-skill-tag">{skill}</span>
+                ))}
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem' }}>
+              {safeEventUrl(selectedJob.apply_url) ? (
+                <a
+                  className="job-apply-link"
+                  href={safeEventUrl(selectedJob.apply_url)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Apply on original site →
+                </a>
+              ) : <span />}
+              <button
+                type="button"
+                className="job-report-btn"
+                onClick={() => { setReporting(selectedJob); setSelectedJob(null); }}
+              >
+                Report an issue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+</div>
     <ReportIssueModal open={!!reporting} onClose={closeReport} listingType="job" listingId={reporting?.id} listingName={reporting?.title} />
     </section>
   );

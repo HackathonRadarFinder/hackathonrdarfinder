@@ -57,13 +57,15 @@ async def _hourly_jobs_ingestion_loop():
 
 @contextlib.asynccontextmanager
 async def _lifespan(app):
-    task = asyncio.create_task(_hourly_jobs_ingestion_loop())
+    import os
+    task = None if os.getenv("PYTEST_CURRENT_TEST") else asyncio.create_task(_hourly_jobs_ingestion_loop())
     try:
         yield
     finally:
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 app = FastAPI(lifespan=_lifespan,
     title=settings.APP_NAME,
