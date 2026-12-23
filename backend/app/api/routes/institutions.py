@@ -8,7 +8,7 @@ import uuid
 import weakref
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from app.api.deps import require_admin, require_source_manager, require_reviewer
 from app.core.database import get_db
@@ -112,7 +112,13 @@ def institutions(q: Annotated[str | None, Query(min_length=1, max_length=255)] =
         filters.append(Institution.external_id == external_id)
         has_extra_filter = True
     if q:
-        filters.append(Institution.name.icontains(q, autoescape=True))
+        filters.append(or_(
+            Institution.name.icontains(q, autoescape=True),
+            Institution.city.icontains(q, autoescape=True),
+            Institution.district.icontains(q, autoescape=True),
+            Institution.university.icontains(q, autoescape=True),
+            Institution.identifier.icontains(q, autoescape=True),
+        ))
         has_extra_filter = True
 
     count_cache_key = (

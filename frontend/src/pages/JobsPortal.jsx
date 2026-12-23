@@ -27,6 +27,9 @@ export default function JobsPortal({ type = 'jobs' }) {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  useEffect(() => {
+    setPage(1);
+  }, [type, query]);
   const pageSize = 20;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -37,6 +40,18 @@ export default function JobsPortal({ type = 'jobs' }) {
 const filters = filterState.query === query
   ? filterState.values
   : { ...filterState.values, role: query };
+  useEffect(() => {
+    setPage(1);
+  }, [
+    filters.role,
+    filters.location,
+    filters.remoteMode,
+    filters.skills,
+    filters.experience,
+    filters.postedWithinDays,
+    filters.employer,
+  ]);
+
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
