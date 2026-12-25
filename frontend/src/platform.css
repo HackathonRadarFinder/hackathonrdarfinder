@@ -1560,3 +1560,8 @@ main {
 .notification-card-action {
   flex-shrink: 0;
 }
+
+.platform.platform-dark .investor-live-card .investor-fund-label {
+  color: var(--text-main);
+  background: var(--bg-card);
+}

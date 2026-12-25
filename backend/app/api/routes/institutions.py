@@ -103,7 +103,12 @@ def institutions(q: Annotated[str | None, Query(min_length=1, max_length=255)] =
         filters.append(func.lower(Institution.university) == university.lower())
         has_extra_filter = True
     if institution_type:
-        filters.append(func.lower(Institution.category) == institution_type.lower())
+        category = func.lower(func.trim(Institution.category))
+        requested = institution_type.strip().lower()
+        if requested == "college":
+            filters.append(or_(category == "college", category.like("% college"), category.like("college %")))
+        else:
+            filters.append(category == requested)
         has_extra_filter = True
     if country:
         filters.append(func.lower(Institution.country) == country.lower())

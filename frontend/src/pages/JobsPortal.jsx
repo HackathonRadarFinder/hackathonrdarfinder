@@ -20,37 +20,25 @@ export default function JobsPortal({ type = 'jobs' }) {
   const heading = isInternship ? 'Internships' : 'Jobs';
   const [searchParams] = useSearchParams();
   const query = searchParams.get('q') || '';
-  const [filterState, setFilterState] = useState(() => ({
-    query,
-    values: { ...EMPTY_FILTERS, role: query },
-  }));
+  return <ListingResults key={JSON.stringify([type, query])} query={query} heading={heading} isInternship={isInternship} />;
+}
+
+function ListingResults({ query, heading, isInternship }) {
+  const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, role: query }));
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  useEffect(() => {
-    setPage(1);
-  }, [type, query]);
   const pageSize = 20;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-    const [reporting, setReporting] = useState(null);
+  const [reporting, setReporting] = useState(null);
   const [selectedJob, setSelectedJob] = useState(null);
   const closeReport = useCallback(() => setReporting(null), []);
 
-const filters = filterState.query === query
-  ? filterState.values
-  : { ...filterState.values, role: query };
-  useEffect(() => {
-    setPage(1);
-  }, [
-    filters.role,
-    filters.location,
-    filters.remoteMode,
-    filters.skills,
-    filters.experience,
-    filters.postedWithinDays,
-    filters.employer,
-  ]);
+  function changePage(next) {
+    setPage(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,11 +65,12 @@ const filters = filterState.query === query
     const fetchListings = isInternship ? api.internships : api.jobs;
     fetchListings(requestFilters, controller.signal)
       .then(result => {
+        if (controller.signal.aborted) return;
         setItems(result.data || []);
         setTotal(result.total ?? 0);
       })
       .catch(err => {
-        if (err.name !== 'AbortError') {
+        if (!controller.signal.aborted && err.name !== 'AbortError') {
           setItems([]);
           setTotal(0);
           setError(err.message || `Unable to load ${heading.toLowerCase()}.`);
@@ -96,6 +85,7 @@ const filters = filterState.query === query
     return () => controller.abort();
   }, [
     isInternship,
+    page,
     heading,
     filters.role,
     filters.location,
@@ -107,19 +97,13 @@ const filters = filterState.query === query
   ]);
 
   function updateFilter(name, value) {
-    setFilterState(current => {
-      const values = current.query === query
-        ? current.values
-        : { ...current.values, role: query };
-      return { query, values: { ...values, [name]: value } };
-    });
+    setPage(1);
+    setFilters(current => ({ ...current, [name]: value }));
   }
 
   function clearFilters() {
-    setFilterState({
-      query,
-      values: { ...EMPTY_FILTERS, role: query },
-    });
+    setPage(1);
+    setFilters({ ...EMPTY_FILTERS, role: query });
   }
 
   return (
@@ -138,7 +122,7 @@ const filters = filterState.query === query
       <div className="jobs-summary">
         <div>
           <strong>{loading ? '...' : total}</strong>
-          <span>{heading} listings</span>
+          <span>{!loading && total === 1 ? (isInternship ? 'Internship' : 'Job') : heading}</span>
         </div>
         <div>
           <strong>{filters.role || 'All roles'}</strong>
@@ -324,7 +308,7 @@ const filters = filterState.query === query
                 type="button"
                 className="jobs-page-btn"
                 disabled={page <= 1}
-                onClick={() => { setPage(p => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                onClick={() => changePage(page - 1)}
               >
                 ← Previous
               </button>
@@ -335,7 +319,7 @@ const filters = filterState.query === query
                 type="button"
                 className="jobs-page-btn"
                 disabled={page >= Math.ceil(total / pageSize)}
-                onClick={() => { setPage(p => Math.min(Math.ceil(total / pageSize), p + 1)); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                onClick={() => changePage(page + 1)}
               >
                 Next →
               </button>

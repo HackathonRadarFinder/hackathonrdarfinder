@@ -75,6 +75,38 @@ try {
   }));
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto(`${base}/explore`);
+  for (const kind of ['jobs', 'internships']) {
+    const pattern = '**/api/' + kind + '?*';
+    const rows = Array.from({ length: 41 }, (_, id) => ({
+      id: id + 1, title: kind + ' role ' + (id + 1), employer: 'Fixture',
+    }));
+    await page.route(pattern, route => {
+      const params = new URL(route.request().url()).searchParams;
+      const index = Number(params.get('page'));
+      const size = Number(params.get('page_size'));
+      const matches = rows.filter(row => row.title.includes(params.get('role') || ''));
+      return route.fulfill({ json: {
+        page: index, total: matches.length, data: matches.slice((index - 1) * size, index * size),
+      } });
+    });
+    await page.goto(base + '/' + kind);
+    const cards = page.locator('.job-card h3');
+    const next = page.getByRole('button', { name: 'Next →', exact: true });
+    for (let index = 0; index < 3; index++) {
+      if (index) await next.click();
+      const expected = rows.slice(index * 20, index * 20 + 20).map(row => row.title);
+      await page.getByRole('heading', { name: expected[0], exact: true }).waitFor({ timeout: 5000 });
+      assert.deepEqual(await cards.allTextContents(), expected);
+    }
+    await page.getByRole('button', { name: '← Previous', exact: true }).click();
+    await page.getByText(kind + ' role 21', { exact: true }).waitFor();
+    await page.getByLabel('Role or keyword').fill('role 41');
+    await page.getByText(kind + ' role 41', { exact: true }).waitFor();
+    assert.equal(await cards.count(), 1);
+    await page.unroute(pattern);
+    passed(kind + ' pagination and page-two filter reset');
+  }
+  await page.goto(`${base}/explore`);
   const themeToggle = page.getByRole('button', { name: 'Use dark theme', exact: true });
   await themeToggle.evaluate(element => element.focus({ focusVisible: true }));
   const themeFocus = await themeToggle.evaluate(element => ({
