@@ -40,6 +40,9 @@ def test_public_state_and_dependent_district_facets(tmp_path):
     app.dependency_overrides[get_db] = override_db
     try:
         with TestClient(app) as client:
+            for route in ('/institutions', '/colleges'):
+                assert client.get(route, params={'institution_type': 'College'}).json()['total'] == 3
+                assert client.get(route, params={'institution_type': 'University'}).json()['total'] == 0
             empty = client.get('/institutions/facets')
             assert empty.status_code == 200, empty.text
             assert empty.json() == {'states': ['Delhi','Uttar Pradesh'], 'districts': []}

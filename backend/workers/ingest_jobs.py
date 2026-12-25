@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.services.job_ingestion import run_job_ingestion
+from app.services.job_ingestion import _normalize_remote_mode, run_job_ingestion
 
 INTERVAL_SECONDS = int(os.getenv("JOB_INGEST_INTERVAL_SECONDS", "3600"))
 REQUEST_TIMEOUT_SECONDS = float(os.getenv("JOB_COLLECTOR_TIMEOUT_SECONDS", "8.0"))
@@ -238,13 +238,9 @@ def collect_unstop_jobs() -> list[dict[str, Any]]:
                     city = _extract_city(loc_text) or _extract_city(title)
                     loc_text = loc_text or city or "India"
 
-                    wfh = str(job_detail.get("type") or row.get("region") or "").lower()
-                    if "online" in wfh or "remote" in wfh or "work from home" in loc_text.lower():
-                        remote_mode = "remote"
-                    elif "hybrid" in wfh or "hybrid" in loc_text.lower():
-                        remote_mode = "hybrid"
-                    else:
-                        remote_mode = "onsite" if loc_text != "India" else None
+                    remote_mode = _normalize_remote_mode(str(job_detail.get("type") or ""), loc_text)
+                    if remote_mode is None:
+                        remote_mode = _normalize_remote_mode(str(row.get("region") or ""), loc_text)
 
                     # Stipend / Salary
                     comp = None

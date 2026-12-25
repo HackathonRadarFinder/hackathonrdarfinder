@@ -85,3 +85,15 @@ def test_jobs_older_than_14_days_expire_from_active_view(db_engine):
     assert active_ids == ["fresh-1d", "boundary-14d"]
     assert "expired-15d" not in active_ids
     assert "expired-30d" not in active_ids
+
+
+def test_work_mode_source_labels():
+    from app.services.job_ingestion import _normalize_remote_mode as mode
+
+    assert mode("Full Time", "Online") == "remote"
+    assert mode("work-from-home", "Hyderabad") == "remote"
+    assert mode("WFH", None) == "remote"
+    assert mode("Hybrid", "Remote") == "hybrid"
+    assert mode("on-site", "Delhi") == "onsite"
+    assert mode(None, "Not remote") is None
+    assert mode(None, "India") is None

@@ -88,11 +88,16 @@ def _normalize_seniority(raw_seniority: str | None) -> str | None:
 
 def _normalize_remote_mode(raw_mode: str | None, location_text: str | None) -> str | None:
     combined = f"{raw_mode or ''} {location_text or ''}".lower()
-    if "remote" in combined:
-        return "remote"
-    if "hybrid" in combined:
+    combined = re.sub(r"[-_]+", " ", combined)
+    if re.search(r"\bhybrid\b", combined):
         return "hybrid"
-    if "onsite" in combined or "on-site" in combined or "in-office" in combined:
+    if re.search(r"\b(?:not remote|no remote|non remote)\b", combined):
+        return None
+    if re.search(r"\b(?:remote|work from home|wfh|telecommute)\b", combined):
+        return "remote"
+    if any((value or "").strip().lower() == "online" for value in (raw_mode, location_text)):
+        return "remote"
+    if re.search(r"\b(?:onsite|on site|in office|offline)\b", combined):
         return "onsite"
     return None
 

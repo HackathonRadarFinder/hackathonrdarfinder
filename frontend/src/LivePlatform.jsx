@@ -220,6 +220,8 @@ function PlatformAnalytics() {
 }
 
 function Explore({ saved, toggle }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const searchParams = new URLSearchParams(window.location.search);
   const [filters, setFilters] = useState({ q: searchParams.get('search') || '', location: '', mode: '', organizationId: '', state: '', institutionId: searchParams.get('institutionId') || '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', sort: 'latest', pageSize: 12 });
   const [draft, setDraft] = useState(filters);
@@ -255,10 +257,19 @@ function Explore({ saved, toggle }) {
         <label>Location<input value={draft.location} maxLength={255} placeholder="City or region" onChange={event => setDraft({ ...draft, location: event.target.value })} /></label>
         <label>Event period<select value={draft.period} onChange={event => setDraft({ ...draft, period: event.target.value })}><option value="">All dates</option><option value="upcoming">Upcoming or ongoing</option><option value="past">Past</option></select></label>
         <label>Sort events<select value={draft.sort} onChange={event => setDraft({ ...draft, sort: event.target.value })}><option value="latest">Latest</option><option value="id">Catalog order</option><option value="title">Title</option><option value="start_date">Start date</option><option value="deadline">Registration deadline</option></select></label>
-        <button className="platform-primary" type="submit">Apply filters</button><button type="button" onClick={() => { const cleared = { q: '', location: '', mode: '', organizationId: '', state: '', institutionId: '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', sort: 'latest', pageSize: 12 }; setCollegeSearch(''); setDraft(cleared); setFilters(cleared); setPage(1); }}>Reset</button>
+        <button className="platform-primary" type="submit">Apply filters</button><button type="button" onClick={() => { const cleared = { q: '', location: '', mode: '', organizationId: '', state: '', institutionId: '', startFrom: '', startTo: '', deadlineFrom: '', deadlineTo: '', period: '', sort: 'latest', pageSize: 12 }; const params = new URLSearchParams(location.search);
+          params.delete('institutionId');
+          params.delete('search');
+          navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, { replace: true });
+          setCollegeSearch(''); setDraft(cleared); setFilters(cleared); setPage(1); }}>Reset</button>
       </form>
     </aside><section aria-label="Event results" aria-busy={resource.loading}><Feedback resource={resource} />
-      {result && <><p role="status">{result.total} events · page {result.page}</p>{!result.data.length && <div className="platform-empty"><h2>No events found</h2><p>Try another location or reset your filters.</p></div>}
+      {filters.period === 'upcoming' && <p>Events without confirmed dates are excluded. <button type="button" onClick={() => {
+        setFilters({ ...filters, period: '' });
+        setDraft({ ...draft, period: '' });
+        setPage(1);
+      }}>Show all dates</button></p>}
+      {result && <><p role="status">{result.total} {result.total === 1 ? 'event' : 'events'} · page {result.page}</p>{!result.data.length && <div className="platform-empty"><h2>No events found</h2><p>Try another location or reset your filters.</p></div>}
         <div className="platform-grid">{result.data.map(event => <EventCard key={event.id} event={event} saved={saved.includes(event.id)} toggle={toggle} organization={names.get(event.organization_id)} />)}</div>
         <nav className="platform-pagination" aria-label="Event pages"><button disabled={page <= 1 || resource.loading} onClick={() => setPage(value => value - 1)}>Previous</button><span>Page {page} of {Math.max(1, Math.ceil(result.total / result.page_size))}</span><button disabled={page * result.page_size >= result.total || resource.loading} onClick={() => setPage(value => value + 1)}>Next</button></nav></>}
     </section></div></>;
@@ -298,7 +309,7 @@ function InstitutionDirectory() {
       {facets.error && <p role="alert">State and district options could not load. <button type="button" onClick={facets.retry}>Retry filters</button></p>}
       <div className="dir-actions"><button type="submit">Search universities</button><button type="button" onClick={() => { setDraft(empty); setFilters(empty); setPage(1); }}>Reset directory</button></div>
     </form>
-        <Feedback resource={resource} />{result && <><p role="status">{result.total} institutions | page {page}</p>{!result.data.length && <p>No institutions match these filters.</p>}<div className="platform-grid">{result.data.map(row => <article className="platform-card" key={row.id}><h2><FieldValue value={row.name} /></h2><p>{[row.state, row.district, row.city].filter(Boolean).join(' | ')}</p><p>{row.category} | {row.identifier}</p>{safeEventUrl(row.website) && <a href={safeEventUrl(row.website)} target="_blank" rel="noopener noreferrer">Institution website</a>}{safeEventUrl(row.source_url) && <p><a href={safeEventUrl(row.source_url)} target="_blank" rel="noopener noreferrer">Directory source</a></p>}<div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap', margin: '0.5rem 0' }}><Link to={`/?institutionId=${row.id}`}>View college hackathons</Link><button type="button" onClick={() => setReporting(row)}>Report an issue</button></div><small>Directory verified: <FieldValue value={date(row.last_verified_at, true)} /></small></article>)}</div><nav aria-label="Directory pages" className="platform-pagination"><button disabled={page <= 1 || resource.loading} onClick={() => setPage(value => value - 1)}>Previous institutions</button><span>Page {page} of {Math.max(1, Math.ceil(result.total / 25))}</span><button disabled={page * 25 >= result.total || resource.loading} onClick={() => setPage(value => value + 1)}>Next institutions</button></nav></>}
+        <Feedback resource={resource} />{result && <><p role="status">{result.total} {result.total === 1 ? 'institution' : 'institutions'} | page {page}</p>{!result.data.length && <p>No institutions match these filters.</p>}<div className="platform-grid">{result.data.map(row => <article className="platform-card" key={row.id}><h2><FieldValue value={row.name} /></h2><p>{[row.state, row.district, row.city].filter(Boolean).join(' | ')}</p><p>{row.category} | {row.identifier}</p>{safeEventUrl(row.website) && <a href={safeEventUrl(row.website)} target="_blank" rel="noopener noreferrer">Institution website</a>}{safeEventUrl(row.source_url) && <p><a href={safeEventUrl(row.source_url)} target="_blank" rel="noopener noreferrer">Directory source</a></p>}<div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap', margin: '0.5rem 0' }}><Link to={`/?institutionId=${row.id}`}>View college hackathons</Link><button type="button" onClick={() => setReporting(row)}>Report an issue</button></div><small>Directory verified: <FieldValue value={date(row.last_verified_at, true)} /></small></article>)}</div><nav aria-label="Directory pages" className="platform-pagination"><button disabled={page <= 1 || resource.loading} onClick={() => setPage(value => value - 1)}>Previous institutions</button><span>Page {page} of {Math.max(1, Math.ceil(result.total / 25))}</span><button disabled={page * 25 >= result.total || resource.loading} onClick={() => setPage(value => value + 1)}>Next institutions</button></nav></>}
     <ReportIssueModal open={!!reporting} onClose={closeReport} listingType="institution" listingId={reporting?.id} listingName={reporting?.name} />
   </section>;
 }
@@ -793,7 +804,7 @@ function GlobalSearch() {
   const resolved = searchState.query === search;
   const results = resolved && searchState.results
     ? searchState.results
-    : { events: [], institutions: [], investors: [], investorsUnavailable: false };
+    : { events: [], institutions: [], jobs: [], internships: [], investors: [], investorsUnavailable: false };
   const loading = search.length >= 2 && !resolved;
   const error = resolved ? searchState.error : '';
 
@@ -805,10 +816,12 @@ function GlobalSearch() {
     const controller = new AbortController();
 
     const timer = setTimeout(async () => {
-      const [eventsResult, institutionsResult, investorsResult] = await Promise.allSettled([
+      const [eventsResult, institutionsResult, investorsResult, jobsResult, internshipsResult] = await Promise.allSettled([
         api.events({ q: search, page: 1, pageSize: 5 }, controller.signal),
         api.institutions('', search, controller.signal, 1, 5),
         api.investors(undefined, controller.signal),
+        api.jobs({ role: search, pageSize: 5 }, controller.signal),
+        api.internships({ role: search, pageSize: 5 }, controller.signal),
       ]);
 
       if (controller.signal.aborted) return;
@@ -829,12 +842,17 @@ function GlobalSearch() {
           ? institutionsResult.value.data || []
           : [],
         investors,
+        jobs: jobsResult.status === 'fulfilled' ? jobsResult.value.data : [],
+        internships: internshipsResult.status === 'fulfilled' ? internshipsResult.value.data : [],
+        jobsUnavailable: jobsResult.status === 'rejected',
+        internshipsUnavailable: internshipsResult.status === 'rejected',
         investorsUnavailable: investorsResult.status === 'rejected',
       };
 
       const searchError = (
         eventsResult.status === 'rejected' &&
         institutionsResult.status === 'rejected' &&
+        jobsResult.status === 'rejected' && internshipsResult.status === 'rejected' &&
         investorsResult.status === 'rejected'
       ) ? 'Search is currently unavailable. Please try again.' : '';
       setSearchState({ query: search, results: newResults, error: searchError });
@@ -847,7 +865,7 @@ function GlobalSearch() {
   }, [search]);
 
   const hasResults =
-    results.events.length > 0 || results.institutions.length > 0 || results.investors.length > 0;
+    results.jobs.length > 0 || results.internships.length > 0 || results.events.length > 0 || results.institutions.length > 0 || results.investors.length > 0;
 
   function handleSearchSubmit(event) {
     event.preventDefault();
@@ -867,6 +885,8 @@ function GlobalSearch() {
       : (eventResult ? `/event/${eventResult.id}` : null)
       || (institutionResult ? `/?institutionId=${institutionResult.id}` : null)
       || (investorResult?.id != null ? `/investors/${investorResult.id}` : null)
+      || (results.jobs.length ? `/jobs?q=${encodeURIComponent(rawSearch)}` : null)
+      || (results.internships.length ? `/internships?q=${encodeURIComponent(rawSearch)}` : null)
       || `/explore?search=${encodeURIComponent(rawSearch)}`;
 
     if (destination) {
@@ -947,7 +967,12 @@ function GlobalSearch() {
                 <Link to={`/jobs?q=${encodeURIComponent(query.trim())}`} onClick={() => setQuery('')}>
                   Search jobs for “{query.trim()}”
                 </Link>
-                <p>Verified job listings are not available from the current backend.</p>
+                {results.jobsUnavailable && <p role="status">Unable to search jobs.</p>}
+                {results.jobs.map(row => (
+                  <Link key={row.id} to={`/jobs?q=${encodeURIComponent(row.title)}`} onClick={() => setQuery('')}>
+                    {row.title} · {row.employer}
+                  </Link>
+                ))}
               </div>
 
               <div className="search-category">
@@ -955,7 +980,12 @@ function GlobalSearch() {
                 <Link to={`/internships?q=${encodeURIComponent(query.trim())}`} onClick={() => setQuery('')}>
                   Search internships for “{query.trim()}”
                 </Link>
-                <p>Verified internship listings are not available from the current backend.</p>
+                {results.internshipsUnavailable && <p role="status">Unable to search internships.</p>}
+                {results.internships.map(row => (
+                  <Link key={row.id} to={`/internships?q=${encodeURIComponent(row.title)}`} onClick={() => setQuery('')}>
+                    {row.title} · {row.employer}
+                  </Link>
+                ))}
               </div>
 
               <div className="search-category">
@@ -972,7 +1002,7 @@ function GlobalSearch() {
                   : results.investors.length === 0 && <p>No matching investors found.</p>}
               </div>
 
-              {!hasResults && !results.investorsUnavailable && (
+              {!hasResults && !results.jobsUnavailable && !results.internshipsUnavailable && !results.investorsUnavailable && (
                 <p>No matching results found.</p>
               )}
             </>
