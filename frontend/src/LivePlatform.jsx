@@ -356,13 +356,18 @@ function DiscoveryCoverage() {
 
 function Admin() {
   const { user } = useAuth();
-  const resource = useResource(useCallback(signal => user ? api.admin(signal) : Promise.reject(new Error('Sign in to request admin access.')), [user]));
-  return <section><h1>Administration</h1>{['administrator', 'source_manager'].includes(user?.role) && <DiscoveryCoverage />}<p>The backend checks current permissions on every request.</p><Feedback resource={resource} />
+  const isAdministrator = user?.role === 'administrator';
+  const isReviewer = user?.role === 'reviewer';
+  const resource = useResource(useCallback(signal => {
+    if (isReviewer) return Promise.resolve(null);
+    return user ? api.admin(signal) : Promise.reject(new Error('Sign in to request admin access.'));
+  }, [user, isReviewer]));
+  return <section><h1>Administration</h1>{['administrator', 'source_manager'].includes(user?.role) && <DiscoveryCoverage />}<p>The backend checks current permissions on every request.</p>{!isReviewer && <Feedback resource={resource} />}
     {!user && <Link to="/login">Sign in</Link>}{resource.data && <><div className="platform-grid">{Object.entries(resource.data.stats).map(([key, value]) => <article className="platform-card" key={key}><h2>{value}</h2><p>{key.replaceAll('_', ' ')}</p></article>)}</div>
       <h2>Users</h2><div className="platform-table" tabIndex={0} role="region" aria-label="User accounts table"><table><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Roles</th></tr></thead><tbody>{resource.data.users.map(user => <tr key={user.id}><td>{user.name}</td><td>{user.email}</td><td>{user.status}</td><td>{user.roles.join(', ')}</td></tr>)}</tbody></table></div>
       <h2>Organizations</h2><ul>{resource.data.organizations.map(org => <li key={org.id}>{org.name}</li>)}</ul>
       <p className="platform-muted">Use the administration tools below to manage records, review announcements, and inspect audit history.</p></>}
-    {user?.role === 'administrator' && <AdminWorkspace />}
+    {(isAdministrator || isReviewer) && <AdminWorkspace />}
   </section>;
 }
 
@@ -993,7 +998,7 @@ export default function LivePlatform() {
   const [isMobileNavigation, setIsMobileNavigation] = useState(() => window.matchMedia('(max-width: 760px)').matches);
   const sidebarRef = useRef(null);
   const sidebarToggleRef = useRef(null);
-  const canAccessAdmin = ['administrator', 'source_manager'].includes(user?.role);
+  const canAccessAdmin = ['administrator', 'source_manager', 'reviewer'].includes(user?.role);
   const closeNavigationMenus = useCallback(() => {
     setMobileOpen(false);
     if (isMobileNavigation) sidebarToggleRef.current?.focus();
