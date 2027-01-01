@@ -100,8 +100,34 @@ export function createApiClient(base, fetchImpl = (...args) => fetch(...args)) {
     const query = params.toString();
     return query ? `?${query}` : '';
   }
+  async function download(path, { signal } = {}) {
+    const headers = { Accept: 'text/csv, application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    let response;
+    try {
+      response = await fetchImpl(`${base}${path}`, { method: 'GET', headers, signal });
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      throw new Error('Cannot reach the API. Please try again.');
+    }
+    if (!response.ok) {
+      let data = {};
+      try { data = await response.json(); } catch { /* retain the HTTP status message */ }
+      const error = new Error(data.message || data.detail || (response.status === 403
+        ? 'You do not have permission to export contacts.'
+        : response.status === 500
+          ? 'The server could not export contacts. Please try again later.'
+          : 'Contact export failed.'));
+      error.status = response.status;
+      error.code = data.code;
+      error.requestId = data.request_id;
+      throw error;
+    }
+    return response.blob();
+  }
+
   return {
-    request, login, logout, clearSession,
+    request, download, login, logout, clearSession,
     async updateProfile(name) {
       const updateVersion = version;
       const profile = await request('/account/profile', { method: 'PUT', body: { name: name.trim() } });
