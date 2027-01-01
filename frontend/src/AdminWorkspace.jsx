@@ -42,7 +42,7 @@ export default function AdminWorkspace() {
       if (!controller.signal.aborted) setError(err.message);
     });
     return () => controller.abort();
-  }, [tab, revision, page, status, resourceKey, isReviewer]);
+  }, [tab, revision, page, status, contactStatus, resourceKey, isReviewer]);
   function open(kind, row) {
     setEditor({ kind, row }); setNote(''); setError('');
     let body = row;
@@ -120,7 +120,7 @@ export default function AdminWorkspace() {
   return <section className="platform-panel" aria-label="Administration workspace">
     <h2>Operations workspace</h2>
     <nav aria-label="Administration sections" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-      {(isAdmin ? [...Object.keys(sections), 'contacts'] : isReviewer ? ['contacts'] : Object.keys(sections)).map(key => <button key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setPage(1); setEditor(null); setMessage(''); }}>{key === 'contacts' ? 'Contacts Review' : key[0].toUpperCase() + key.slice(1)}</button>)}
+      {(isAdmin ? Object.keys(sections) : isReviewer ? ['contacts'] : Object.keys(sections).filter(key => key !== 'contacts')).map(key => <button key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setPage(1); setEditor(null); setMessage(''); }}>{key === 'contacts' ? 'Contacts Review' : key[0].toUpperCase() + key.slice(1)}</button>)}
     </nav>
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error} <button onClick={() => setRevision(value => value + 1)}>Retry loading</button></p>}
