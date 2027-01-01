@@ -1,19 +1,23 @@
 ﻿import { useEffect, useState } from 'react';
 import { api, safeEventUrl } from './services/apiClient';
+import { useAuth } from './context/AuthContext';
 
 const roles = ['user', 'institution_coordinator', 'reviewer', 'source_manager', 'data_scientist', 'administrator'];
 const sections = {
   sources: '/admin/discovery/sources', review: '/admin/discovery/announcements',
   audit: '/admin/audit', roles: '/admin/users', events: '/admin/events',
   organizations: '/admin/organizations', notifications: '/admin/notification-monitor',
-  duplicates: '/admin/duplicates',
+  duplicates: '/admin/duplicates', contacts: '/contacts',
 };
 const sourceExample = { key: '', name: '', adapter: 'rss-v1', url: '', enabled: false,
   interval_seconds: 21600, owner: '', basis: '', reference: '', reviewed_at: '', expires_at: '', terms_permit: false };
 
 /** All requests use the shared in-memory session and backend role checks. */
 export default function AdminWorkspace() {
-  const [tab, setTab] = useState('review');
+  const { user } = useAuth();
+  const isReviewer = ['administrator', 'reviewer'].includes(user?.role);
+  const [tab, setTab] = useState(isReviewer ? 'contacts' : 'review');
+  const [contactStatus, setContactStatus] = useState('pending_review');
   const [resource, setResource] = useState(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -37,7 +41,7 @@ export default function AdminWorkspace() {
       if (!controller.signal.aborted) setError(err.message);
     });
     return () => controller.abort();
-  }, [tab, revision, page, status, resourceKey]);
+  }, [tab, revision, page, status, resourceKey, isReviewer]);
   function open(kind, row) {
     setEditor({ kind, row }); setNote(''); setError('');
     let body = row;
@@ -86,14 +90,41 @@ export default function AdminWorkspace() {
     finally { setBusy(false); }
   }
   const rows = result?.data || [];
+  const contactRows = tab === 'contacts' ? rows.filter(row => row.status === contactStatus) : [];
+  async function reviewContact(contact, nextStatus) {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await api.request(`/contacts/${encodeURIComponent(contact.id)}/verify`, { method: 'PATCH', body: { status: nextStatus } });
+      setMessage(`Contact ${nextStatus === 'verified' ? 'approved' : 'rejected'} successfully.`);
+      setRevision(value => value + 1);
+    } catch (err) {
+      const prefix = err.status === 403 ? 'Permission denied (403).' : err.status >= 500 ? 'Server error (500). ' : '';
+      setError(`${prefix}${err.message}`);
+    } finally { setBusy(false); }
+  }
+  async function exportContacts() {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const blob = await api.download('/contacts/export');
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url; anchor.download = 'contacts-export.csv';
+      document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+      setMessage('Contacts CSV export downloaded.');
+    } catch (err) {
+      const prefix = err.status === 403 ? 'Permission denied (403).' : err.status >= 500 ? 'Server error (500). ' : '';
+      setError(`${prefix}${err.message}`);
+    } finally { setBusy(false); }
+  }
   return <section className="platform-panel" aria-label="Administration workspace">
     <h2>Operations workspace</h2>
     <nav aria-label="Administration sections" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-      {Object.keys(sections).map(key => <button key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setPage(1); setEditor(null); setMessage(''); }}>{key[0].toUpperCase() + key.slice(1)}</button>)}
+      {(isReviewer ? ['contacts'] : Object.keys(sections).filter(key => key !== 'contacts')).map(key => <button key={key} aria-pressed={tab === key} onClick={() => { setTab(key); setPage(1); setEditor(null); setMessage(''); }}>{key === 'contacts' ? 'Contacts Review' : key[0].toUpperCase() + key.slice(1)}</button>)}
     </nav>
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error} <button onClick={() => setRevision(value => value + 1)}>Retry loading</button></p>}
     {!result && !error && <p role="status">Loading operationsâ€¦</p>}
+    {tab === 'contacts' && <><div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><label>Contact status <select value={contactStatus} disabled={busy} onChange={e => setContactStatus(e.target.value)}>{['pending_review', 'verified', 'rejected'].map(value => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}</select></label><button type="button" disabled={busy} onClick={exportContacts}>{busy ? 'Working…' : 'Export contacts CSV'}</button><button type="button" disabled={busy} onClick={() => setRevision(value => value + 1)}>Refresh</button></div>{result && contactRows.length === 0 && <p>No contacts with status “{contactStatus}”.</p>}{contactRows.map(contact => <article className="platform-card" key={contact.id} style={{ marginTop: 12 }}><h3>{contact.organization_name || 'Organization not provided'}</h3><p>{contact.person_name || 'Person not provided'}{contact.role_title ? ` · ${contact.role_title}` : ''}</p><dl><dt>Email</dt><dd>{contact.email || 'Not provided'}</dd><dt>Phone</dt><dd>{contact.phone || 'Not provided'}</dd><dt>Confidence</dt><dd>{typeof contact.confidence_score === 'number' ? `${Math.round(contact.confidence_score * 100)}%` : 'Unavailable'}</dd><dt>Status</dt><dd>{contact.status}</dd></dl>{safeEventUrl(contact.source_url) && <p><a href={safeEventUrl(contact.source_url)} target="_blank" rel="noopener noreferrer">Open source evidence</a></p>}{contact.status === 'pending_review' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" disabled={busy} onClick={() => reviewContact(contact, 'verified')}>Approve</button><button type="button" disabled={busy} onClick={() => reviewContact(contact, 'rejected')}>Reject</button></div>}</article>)}</>}
     {tab === 'review' && <label>Review status <select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>{['pending', 'approved', 'rejected'].map(value => <option key={value}>{value}</option>)}</select></label>}
     {tab === 'sources' && <><p>Configuration saves do not start a discovery run. Enable only after recording current permission and expiry.</p><button onClick={() => open('source', null)}>Register source</button>
       <form onSubmit={uploadDataset} className="platform-card" style={{ marginTop: 16 }}><h3>Import dataset</h3>
@@ -106,9 +137,9 @@ export default function AdminWorkspace() {
         <button disabled={busy || !upload} type="submit">{busy ? 'Staging…' : 'Upload to review queue'}</button>
       </form></>}
     {result && tab === 'notifications' && <><p>Persisted delivery counts. This view does not send messages.</p><dl><dt>In-app notifications</dt><dd>{result.in_app_total}</dd><dt>Unread</dt><dd>{result.in_app_unread}</dd><dt>Email delivery records</dt><dd>{result.email_total}</dd>{Object.entries(result.email_by_status).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl></>}
-    {result && tab !== 'notifications' && !rows.length && <p>No records in this section.</p>}
+    {result && tab !== 'notifications' && tab !== 'contacts' && !rows.length && <p>No records in this section.</p>}
     {tab === 'duplicates' && result && <p>Compared {result.scanned} events. {result.truncated ? 'This is a limited review window; more candidates may exist.' : 'All events in the scan window were compared.'} Verify both records before merging. The retained record keeps its identity.</p>}
-    {rows.map(row => <article className="platform-card" key={row.id || row.key || `${row.survivor?.id}-${row.duplicate?.id}`} style={{ marginTop: 12 }}>
+    {tab !== 'contacts' && rows.map(row => <article className="platform-card" key={row.id || row.key || `${row.survivor?.id}-${row.duplicate?.id}`} style={{ marginTop: 12 }}>
       <h3>{row.title || row.name || row.key || row.payload?.title || row.action || row.email || `Potential duplicate: ${row.survivor?.title}`}</h3>
       {tab === 'sources' && <><p>{row.enabled ? 'Enabled' : 'Disabled'} Â· every {row.interval_seconds} seconds</p><button onClick={() => open('source', row)}>Configure</button></>}
       {tab === 'review' && <><p>{row.status} Â· observed {row.observed_at}</p><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(row.evidence, null, 2)}</pre>{safeEventUrl(row.payload?.url) && <a href={safeEventUrl(row.payload.url)} target="_blank" rel="noreferrer">Open evidence page</a>}{row.status === 'pending' && <button onClick={() => open('review', row)}>Review and publish</button>}{row.review_note && <p>{row.review_note}</p>}</>}
