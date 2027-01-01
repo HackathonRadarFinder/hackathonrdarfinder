@@ -36,13 +36,17 @@ export default function AdminWorkspace() {
   useEffect(() => {
     const controller = new AbortController();
     const query = tab === 'audit' ? `?page=${page}` : tab === 'review' ? `?page=${page}&status=${status}` : '';
+    if (tab === 'contacts' && !isReviewer) {
+      setError('Contacts review is available to reviewer and administrator accounts.');
+      return () => controller.abort();
+    }
     api.request(sections[tab] + query, { signal: controller.signal }).then(data => {
       if (!controller.signal.aborted) { setResource({ key: resourceKey, data }); setError(''); }
     }).catch(err => {
       if (!controller.signal.aborted) setError(err.message);
     });
     return () => controller.abort();
-  }, [tab, revision, page, status, contactStatus, resourceKey, isReviewer]);
+  }, [tab, revision, page, status, resourceKey, isReviewer]);
   function open(kind, row) {
     setEditor({ kind, row }); setNote(''); setError('');
     let body = row;
